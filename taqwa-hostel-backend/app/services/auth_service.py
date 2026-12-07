@@ -12,6 +12,7 @@ from app.core.security import (
     create_access_token,
     create_refresh_token,
     decode_token,
+    hash_password,
     hash_refresh_token,
     verify_password,
 )
@@ -94,3 +95,41 @@ async def refresh(db: AsyncSession, refresh_token: str) -> dict:
     except Exception as e:
         logger.error(f"Database error while refreshing token: {e}")
         raise Exception(f"Database error while refreshing token: {e}")
+
+
+def validate_new_password(password: str) -> None:
+    """Check a new password's strength.
+
+    At least 8 characters with a letter and a digit. Raises
+    ValueError with a plain message the frontend can show.
+    """
+    if len(password) < 8:
+        raise ValueError("New password must be at least 8 characters")
+    if not any(c.isalpha() for c in password) or not any(c.isdigit() for c in password):
+        raise ValueError("New password must contain a letter and a digit")
+
+
+async def change_password(db: AsyncSession, user: User, current_password: str, new_password: str) -> None:
+    """Change the logged-in user's own password.
+
+    The current password must be correct and the new one must differ.
+    The stored refresh token is cleared, so every other session must
+    log in again; the current access token keeps working until its
+    short expiry, then the user logs in again too.
+    """
+    try:
+        logger.info("Changing password for user")
+        if not verify_password(current_password, user.password_hash):
+            raise ValueError("Current password is not correct")
+        if current_password == new_password:
+            raise ValueError("New password must be different from the current password")
+        validate_new_password(new_password)
+        user.password_hash = hash_password(new_password)
+        user.refresh_token_hash = None
+        await db.commit()
+        logger.info("Password changed successfully.")
+    except ValueError:
+        raise
+    except Exception as e:
+        logger.error(f"Database error while changing password: {e}")
+        raise Exception(f"Database error while changing password: {e}")

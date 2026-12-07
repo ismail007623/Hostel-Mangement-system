@@ -28,6 +28,16 @@ async def get_hostel(db: AsyncSession) -> dict:
             "name": hostel.name,
             "address": hostel.address,
             "contact_phone": hostel.contact_phone,
+            "description": hostel.description,
+            "whatsapp_number": hostel.whatsapp_number,
+            "email": hostel.email,
+            "logo_url": hostel.logo_url,
+            "facilities": hostel.facilities_list(),
+            "image_urls": hostel.image_url_list(),
+            "rules_text": hostel.rules_text,
+            "admission_requirements": hostel.admission_requirements,
+            "payment_policy": hostel.payment_policy,
+            "hostel_timings": hostel.hostel_timings,
         }
     except LookupError:
         raise

@@ -31,6 +31,16 @@ interface Cycle {
   status: string;
 }
 
+interface PaymentMethodInfo {
+  method: string;
+  account_title: string | null;
+  provider_name: string | null;
+  account_number: string | null;
+  wallet_number: string | null;
+  instructions: string | null;
+  is_active: boolean;
+}
+
 const METHODS = ["JazzCash", "Easypaisa", "Bank", "Cash", "Other"];
 const DIGITAL_METHODS = ["JazzCash", "Easypaisa", "Bank"];
 
@@ -38,6 +48,7 @@ export default function ResidentPayPage() {
   const { t } = useLang();
   const { success } = useToast();
   const [cycle, setCycle] = useState<Cycle | null>(null);
+  const [methods, setMethods] = useState<PaymentMethodInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("JazzCash");
@@ -57,6 +68,9 @@ export default function ResidentPayPage() {
       })
       .catch(() => setCycle(null))
       .finally(() => setLoading(false));
+    api<PaymentMethodInfo[]>("/api/v1/resident/payments/payment-methods", { auth: true })
+      .then(setMethods)
+      .catch(() => null);
   }, []);
 
   async function submit(e: FormEvent) {
@@ -108,7 +122,25 @@ export default function ResidentPayPage() {
           </p>
         </Card>
       ) : (
-        <Card className="max-w-lg">
+        <div className="grid max-w-lg gap-4">
+          {methods.length > 0 ? (
+            <Card>
+              <h2 className="text-lg font-semibold text-ink">How to pay</h2>
+              <ul className="mt-3 grid gap-3">
+                {methods.map((m) => (
+                  <li key={m.method} className="rounded-md border border-line px-3 py-2 text-sm">
+                    <span className="font-semibold text-ink">{m.method}</span>
+                    {m.account_title ? <span className="text-muted"> · {m.account_title}</span> : null}
+                    {m.provider_name ? <span className="block text-muted">{m.provider_name}</span> : null}
+                    {m.account_number ? <span className="block font-mono text-ink">Account: {m.account_number}</span> : null}
+                    {m.wallet_number ? <span className="block font-mono text-ink">Wallet: {m.wallet_number}</span> : null}
+                    {m.instructions ? <span className="block text-muted">{m.instructions}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : null}
+          <Card>
           <p className="mb-4 text-sm text-muted">
             Current cycle: remaining <strong className="text-ink">{formatRs(cycle.remaining)}</strong> of{" "}
             {formatRs(cycle.total_amount)}.
@@ -174,7 +206,8 @@ export default function ResidentPayPage() {
               {busy ? t.loading : "Send for approval"}
             </Button>
           </form>
-        </Card>
+          </Card>
+        </div>
       )}
     </ResidentShell>
   );

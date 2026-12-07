@@ -22,18 +22,22 @@ class MyRoomResponse(BaseModel):
 
 
 class EditProfileRequest(BaseModel):
-    """Edit-profile request (Phase 2).
+    """Edit-profile request (Phase 2, extended Phase 9).
 
     All fields are optional, but at least one must be sent.
-    Guardian-only changes are applied immediately; full_name / phone /
-    cnic_number changes create a pending request for admin approval.
+    Guardian-only changes are applied immediately; full_name /
+    father_name / phone / cnic_number changes create a pending request
+    for admin approval. ``reason`` is the resident's own reason for
+    asking; it is stored separately from the rejection reason.
     """
 
     full_name: str | None = Field(default=None, min_length=3, max_length=200)
+    father_name: str | None = Field(default=None, min_length=3, max_length=200)
     phone: str | None = Field(default=None, pattern=PHONE_PATTERN)
     guardian_name: str | None = Field(default=None, min_length=3, max_length=200)
     guardian_phone: str | None = Field(default=None, pattern=PHONE_PATTERN)
     cnic_number: str | None = Field(default=None, pattern=CNIC_PATTERN)
+    reason: str | None = Field(default=None, min_length=1, max_length=500)
 
     @model_validator(mode="after")
     def _at_least_one_field(self):
@@ -42,6 +46,7 @@ class EditProfileRequest(BaseModel):
             value is not None
             for value in (
                 self.full_name,
+                self.father_name,
                 self.phone,
                 self.guardian_name,
                 self.guardian_phone,

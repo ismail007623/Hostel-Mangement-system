@@ -18,6 +18,18 @@ class RefreshRequest(BaseModel):
     refresh_token: str = Field(min_length=10)
 
 
+class ChangePasswordRequest(BaseModel):
+    """Change the logged-in user's own password.
+
+    The current password must be correct. The new password needs at
+    least 8 characters with a letter and a digit, and must differ
+    from the current one.
+    """
+
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class TokenResponse(BaseModel):
     """Tokens returned on login / refresh."""
 

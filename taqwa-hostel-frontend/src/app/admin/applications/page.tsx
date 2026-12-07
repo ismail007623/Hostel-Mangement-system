@@ -175,6 +175,19 @@ export default function AdminApplicationsPage() {
   const [security, setSecurity] = useState("");
   const [extraOn, setExtraOn] = useState<Record<string, boolean>>({});
   const [extraAmount, setExtraAmount] = useState<Record<string, string>>({});
+  // Hostel default extra amounts from Settings, used to prefill the
+  // amount when an extra is ticked.
+  const [defaultExtras, setDefaultExtras] = useState<Record<string, number>>({ AC: 0, Cooler: 0, Geyser: 0 });
+  useEffect(() => {
+    api<{ default_ac_amount: number; default_cooler_amount: number; default_geyser_amount: number }>(
+      "/api/v1/admin/settings",
+      { auth: true }
+    )
+      .then((s) =>
+        setDefaultExtras({ AC: s.default_ac_amount, Cooler: s.default_cooler_amount, Geyser: s.default_geyser_amount })
+      )
+      .catch(() => null);
+  }, []);
   const [approvedResident, setApprovedResident] = useState<PersonCardData | null>(null);
   const [actionError, setActionError] = useState("");
   const [actionSaving, setActionSaving] = useState(false);
@@ -870,7 +883,13 @@ export default function AdminApplicationsPage() {
                             <input
                               type="checkbox"
                               checked={!!extraOn[p]}
-                              onChange={(e) => setExtraOn((o) => ({ ...o, [p]: e.target.checked }))}
+                              onChange={(e) => {
+                                const on = e.target.checked;
+                                setExtraOn((o) => ({ ...o, [p]: on }));
+                                if (on && !extraAmount[p] && defaultExtras[p] > 0) {
+                                  setExtraAmount((x) => ({ ...x, [p]: String(defaultExtras[p]) }));
+                                }
+                              }}
                               className="h-4 w-4 accent-brand"
                             />
                             <Icon className="h-4 w-4 text-brand" aria-hidden />

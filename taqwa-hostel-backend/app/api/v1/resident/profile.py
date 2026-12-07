@@ -92,8 +92,8 @@ async def submit_edit_request(request: Request, payload: EditProfileRequest, cur
         return _ok("Edit request submitted successfully", data, status.HTTP_201_CREATED)
     except LookupError:
         return _fail("Resident profile not found", status.HTTP_404_NOT_FOUND)
-    except ValueError:
-        return _fail("At least one field is required", status.HTTP_400_BAD_REQUEST)
+    except ValueError as e:
+        return _fail(str(e), status.HTTP_400_BAD_REQUEST)
     except Exception as e:
         logger.error(f"Failed to submit edit request: {e}", exc_info=True)
         return _fail("Failed to submit edit request")

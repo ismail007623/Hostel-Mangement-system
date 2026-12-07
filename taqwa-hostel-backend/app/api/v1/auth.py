@@ -12,8 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.core.logging_config import get_logger
+from app.core.security import JWTBearer
 from app.models.user import User
-from app.schemas.auth import LoginRequest, MeResponse, RefreshRequest, TokenResponse
+from app.schemas.auth import ChangePasswordRequest, LoginRequest, MeResponse, RefreshRequest, TokenResponse
 from app.services import auth_service
 
 logger = get_logger(__name__)
@@ -66,6 +67,35 @@ async def refresh(request: Request, payload: RefreshRequest, db: AsyncSession = 
         logger.error(f"Failed to refresh token: {e}", exc_info=True)
         return JSONResponse(
             content={"succeed": False, "status": status.HTTP_500_INTERNAL_SERVER_ERROR, "message": "Failed to refresh token", "data": None},
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+
+@router.post("/change-password", dependencies=[Depends(JWTBearer())])
+async def change_password(request: Request, payload: ChangePasswordRequest, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Change the logged-in user's own password.
+
+    The current password must be correct. Other sessions are signed
+    out (their refresh token is revoked); this session's access token
+    keeps working until its short expiry.
+    """
+    try:
+        logger.info("Entering into change password API")
+        await auth_service.change_password(db, current_user, payload.current_password, payload.new_password)
+        logger.info("Task completed in change password API")
+        return JSONResponse(
+            content={"succeed": True, "status": status.HTTP_200_OK, "message": "Password changed successfully", "data": None},
+            status_code=status.HTTP_200_OK,
+        )
+    except ValueError as e:
+        return JSONResponse(
+            content={"succeed": False, "status": status.HTTP_400_BAD_REQUEST, "message": str(e), "data": None},
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+    except Exception as e:
+        logger.error(f"Failed to change password: {e}", exc_info=True)
+        return JSONResponse(
+            content={"succeed": False, "status": status.HTTP_500_INTERNAL_SERVER_ERROR, "message": "Failed to change password", "data": None},
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 

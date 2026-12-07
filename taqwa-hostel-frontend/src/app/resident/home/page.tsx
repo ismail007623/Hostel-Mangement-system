@@ -42,6 +42,7 @@ export default function ResidentHomePage() {
   const { t } = useLang();
   const [room, setRoom] = useState<MyRoom | null>(null);
   const [cycle, setCycle] = useState<Cycle | null>(null);
+  const [rules, setRules] = useState<{ rules_text: string | null; hostel_timings: string | null } | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -49,10 +50,12 @@ export default function ResidentHomePage() {
     Promise.all([
       api<MyRoom>("/api/v1/resident/my-room", { auth: true }).catch(() => null),
       api<Cycle>("/api/v1/resident/rent/current", { auth: true }).catch(() => null),
+      api<{ rules_text: string | null; hostel_timings: string | null }>("/api/v1/public/hostel").catch(() => null),
     ])
-      .then(([r, c]) => {
+      .then(([r, c, h]) => {
         setRoom(r);
         setCycle(c);
+        setRules(h);
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : t.tryAgain))
       .finally(() => setLoading(false));
@@ -152,6 +155,13 @@ export default function ResidentHomePage() {
               <p className="mt-2 text-sm text-muted">No rent cycle yet. Please ask Qari Sahib.</p>
             )}
           </Card>
+          {rules?.rules_text || rules?.hostel_timings ? (
+            <Card>
+              <h2 className="text-lg font-semibold text-ink">Hostel rules</h2>
+              {rules.rules_text ? <p className="mt-2 whitespace-pre-line text-sm text-muted">{rules.rules_text}</p> : null}
+              {rules.hostel_timings ? <p className="mt-3 text-sm font-semibold text-ink">Timings: {rules.hostel_timings}</p> : null}
+            </Card>
+          ) : null}
         </div>
       )}
     </ResidentShell>

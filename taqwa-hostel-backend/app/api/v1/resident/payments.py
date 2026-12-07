@@ -17,7 +17,7 @@ from app.core.security import JWTBearer
 from app.models.payment import Payment, PaymentMethod
 from app.models.resident import Resident
 from app.models.user import User
-from app.services.admin import payment_service
+from app.services.admin import payment_service, settings_service
 from app.services.admin.receipt_service import build_receipt_pdf
 
 logger = get_logger(__name__)
@@ -32,6 +32,24 @@ def _ok(message: str, data, code: int = status.HTTP_200_OK):
 def _fail(message: str, code: int = status.HTTP_500_INTERNAL_SERVER_ERROR):
     """Build a generic failure envelope response."""
     return JSONResponse(content={"succeed": False, "status": code, "message": message, "data": None}, status_code=code)
+
+
+@router.get("/payment-methods", dependencies=[Depends(JWTBearer())])
+async def active_payment_methods(
+    request: Request,
+    current_user: User = Depends(get_current_resident),
+    db: AsyncSession = Depends(get_db),
+):
+    """Active payment methods with the account details and
+    instructions the resident needs to pay (set in Settings)."""
+    try:
+        logger.info("Entering into resident payment methods API")
+        data = await settings_service.list_active_payment_methods(db, current_user.hostel_id)
+        logger.info("Task completed in resident payment methods API")
+        return _ok("Payment methods fetched successfully", data)
+    except Exception as e:
+        logger.error(f"Failed to fetch payment methods: {e}", exc_info=True)
+        return _fail("Failed to fetch payment methods")
 
 
 @router.get("/{payment_id}/receipt", dependencies=[Depends(JWTBearer())])

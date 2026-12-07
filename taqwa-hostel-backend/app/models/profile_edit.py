@@ -34,7 +34,9 @@ class ProfileEditRequest(Base):
     requested_changes = Column(Text, nullable=False, default="{}")
     status = Column(String(20), nullable=False, default=ProfileEditStatus.PENDING.value)
     reason = Column(String(500), nullable=True)
+    request_reason = Column(String(500), nullable=True)
     reviewed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     def changes(self) -> dict:

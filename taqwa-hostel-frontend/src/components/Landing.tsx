@@ -39,17 +39,35 @@ const ROOM_TYPES = [
   { type: "4-seater", desc: "Four people, lowest rent per person" },
 ];
 
+interface PublicHostel {
+  name: string;
+  address: string | null;
+  contact_phone: string | null;
+  description: string | null;
+  whatsapp_number: string | null;
+  email: string | null;
+  logo_url: string | null;
+  facilities: string[];
+  image_urls: string[];
+  rules_text: string | null;
+  admission_requirements: string | null;
+  payment_policy: string | null;
+  hostel_timings: string | null;
+}
+
 export default function Landing({ slug }: { slug: string }) {
   const { t } = useLang();
   const [hostelName, setHostelName] = useState("Taqwa Boys Hostel");
+  const [hostel, setHostel] = useState<PublicHostel | null>(null);
   const [hostelLoaded, setHostelLoaded] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    api<{ name: string }>("/api/v1/public/hostel")
+    api<PublicHostel>("/api/v1/public/hostel")
       .then((data) => {
         if (alive) {
           setHostelName(data.name || "Taqwa Boys Hostel");
+          setHostel(data);
           setHostelLoaded(true);
         }
       })
@@ -60,6 +78,8 @@ export default function Landing({ slug }: { slug: string }) {
       alive = false;
     };
   }, []);
+
+  const facilities = hostel?.facilities?.length ? hostel.facilities : FACILITIES;
 
   const isTaqwa = slug === TAQWA_SLUG;
 
@@ -150,11 +170,24 @@ export default function Landing({ slug }: { slug: string }) {
               </div>
             </section>
 
+            {/* Photos (from Settings, when the admin has added links) */}
+            {hostel?.image_urls?.length ? (
+              <section className="mx-auto max-w-6xl px-4 py-8">
+                <SectionTitle eyebrow={t.facilities} title="Hostel photos" />
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {hostel.image_urls.map((url) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={url} src={url} alt="Taqwa Boys Hostel" className="h-48 w-full rounded-card border border-line object-cover" loading="lazy" />
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
             {/* Facilities */}
             <section id="facilities" className="mx-auto max-w-6xl px-4 py-8">
               <SectionTitle eyebrow={t.facilities} title={t.facilitiesTitle} />
               <div className="flex flex-wrap gap-2">
-                {FACILITIES.map((f) => (
+                {facilities.map((f) => (
                   <span key={f} className="rounded-md border border-line bg-white px-4 py-2 text-sm font-semibold text-ink">
                     {f}
                   </span>
@@ -166,7 +199,7 @@ export default function Landing({ slug }: { slug: string }) {
             <section id="about" className="mx-auto grid max-w-6xl gap-6 px-4 py-8 lg:grid-cols-2">
               <Card>
                 <SectionTitle eyebrow={t.about} title={t.aboutTitle} />
-                <p className="text-muted">{t.aboutText}</p>
+                <p className="text-muted">{hostel?.description || t.aboutText}</p>
               </Card>
               <Card>
                 <SectionTitle eyebrow={t.founderTitle} title={t.founderName} />
@@ -198,13 +231,28 @@ export default function Landing({ slug }: { slug: string }) {
               </div>
             </section>
 
+            {/* Hostel rules (from Settings, when written) */}
+            {hostel?.rules_text || hostel?.hostel_timings ? (
+              <section className="mx-auto max-w-6xl px-4 py-8">
+                <Card>
+                  <SectionTitle eyebrow="Rules" title="Hostel rules" />
+                  {hostel.rules_text ? <p className="whitespace-pre-line text-muted">{hostel.rules_text}</p> : null}
+                  {hostel.hostel_timings ? (
+                    <p className="mt-3 text-sm font-semibold text-ink">Timings: {hostel.hostel_timings}</p>
+                  ) : null}
+                </Card>
+              </section>
+            ) : null}
+
             {/* Location */}
             <section className="mx-auto max-w-6xl px-4 py-8">
               <SectionTitle eyebrow={t.locationTitle} title={t.locationTitle} />
               <Card>
-                <p className="font-semibold text-ink">{t.address}</p>
+                <p className="font-semibold text-ink">{hostel?.address || t.address}</p>
                 <p className="mt-1 text-sm text-muted">
                   {t.open24} · Qari: {QARI_PHONE} · Hostel: {HOSTEL_PHONE}
+                  {hostel?.whatsapp_number ? ` · WhatsApp: ${hostel.whatsapp_number}` : ""}
+                  {hostel?.email ? ` · ${hostel.email}` : ""}
                 </p>
                 <a
                   href={MAPS_URL}

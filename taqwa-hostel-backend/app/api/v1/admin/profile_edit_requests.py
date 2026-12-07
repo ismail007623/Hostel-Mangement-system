@@ -46,6 +46,26 @@ async def list_edit_requests(
         return _fail("Failed to fetch edit requests")
 
 
+@router.get("/{request_id}", dependencies=[Depends(JWTBearer())])
+async def get_edit_request(
+    request: Request,
+    request_id: int,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Full detail for one request, with the current vs requested comparison."""
+    try:
+        logger.info("Entering into get edit request detail API")
+        data = await edit_profile_service.get_request_detail(db, current_user.hostel_id, request_id)
+        logger.info("Task completed in get edit request detail API")
+        return _ok("Edit request fetched successfully", data)
+    except LookupError:
+        return _fail("Edit request not found", status.HTTP_404_NOT_FOUND)
+    except Exception as e:
+        logger.error(f"Failed to fetch edit request: {e}", exc_info=True)
+        return _fail("Failed to fetch edit request")
+
+
 @router.post("/{request_id}/approve", dependencies=[Depends(JWTBearer())])
 async def approve_edit_request(
     request: Request,
@@ -61,8 +81,8 @@ async def approve_edit_request(
         return _ok("Edit request approved successfully", data)
     except LookupError:
         return _fail("Edit request not found", status.HTTP_404_NOT_FOUND)
-    except ValueError:
-        return _fail("Edit request cannot be approved", status.HTTP_400_BAD_REQUEST)
+    except ValueError as e:
+        return _fail(str(e), status.HTTP_400_BAD_REQUEST)
     except Exception as e:
         logger.error(f"Failed to approve edit request: {e}", exc_info=True)
         return _fail("Failed to approve edit request")
@@ -84,8 +104,8 @@ async def reject_edit_request(
         return _ok("Edit request rejected successfully", data)
     except LookupError:
         return _fail("Edit request not found", status.HTTP_404_NOT_FOUND)
-    except ValueError:
-        return _fail("Edit request cannot be rejected", status.HTTP_400_BAD_REQUEST)
+    except ValueError as e:
+        return _fail(str(e), status.HTTP_400_BAD_REQUEST)
     except Exception as e:
         logger.error(f"Failed to reject edit request: {e}", exc_info=True)
         return _fail("Failed to reject edit request")

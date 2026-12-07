@@ -159,6 +159,21 @@ function AddResidentWizard({
   const toast = useToast();
   const [step, setStep] = useState(1);
   const [form, setForm] = useState(EMPTY_FORM);
+  // Hostel defaults from Settings: the rent prefill falls back to
+  // them when the picked room has no default of its own.
+  const [defaults, setDefaults] = useState({ default_monthly_rent: 8000, security_standard: 0 });
+  useEffect(() => {
+    api<{ default_monthly_rent: number; security_standard: number }>("/api/v1/admin/settings", { auth: true })
+      .then((s) => {
+        setDefaults({ default_monthly_rent: s.default_monthly_rent, security_standard: s.security_standard });
+        setForm((f) => ({
+          ...f,
+          monthly_rent: f.monthly_rent === EMPTY_FORM.monthly_rent ? s.default_monthly_rent : f.monthly_rent,
+          security_paid: f.security_paid === 0 ? s.security_standard : f.security_paid,
+        }));
+      })
+      .catch(() => null);
+  }, []);
   const [buildingId, setBuildingId] = useState("");
   const [roomId, setRoomId] = useState("");
   const [seatId, setSeatId] = useState("");
@@ -447,9 +462,11 @@ function AddResidentWizard({
                     setRoomId(e.target.value);
                     setSeatId("");
                     // Prefill the rent from the room's default when it has one;
-                    // the admin can still change it on step 3.
+                    // otherwise keep the hostel default from Settings.
+                    // The admin can still change it on step 3.
                     const picked = roomsForBuilding.find((r) => r.id === Number(e.target.value));
                     if (picked?.default_rent) set("monthly_rent", picked.default_rent);
+                    else set("monthly_rent", defaults.default_monthly_rent);
                   }}
                   error={errors.room}
                   options={[
