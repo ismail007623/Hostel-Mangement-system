@@ -9,7 +9,7 @@ from app.core.database import get_db
 from app.core.logging_config import get_logger
 from app.core.security import JWTBearer
 from app.models.user import User
-from app.schemas.admin.building import BuildingCreate, PortionCreate, RoomCreate, RoomCreateFlexible, RoomUpdate
+from app.schemas.admin.building import BuildingCreate, BuildingUpdate, PortionCreate, RoomCreate, RoomCreateFlexible, RoomUpdate
 from app.services.admin import building_service
 
 logger = get_logger(__name__)
@@ -64,6 +64,40 @@ async def list_buildings(
     except Exception as e:
         logger.error(f"Failed to fetch buildings: {e}", exc_info=True)
         return _fail("Failed to fetch buildings")
+
+
+@router.put("/buildings/{building_id}", dependencies=[Depends(JWTBearer())])
+async def update_building(request: Request, building_id: int, payload: BuildingUpdate, current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    """Rename a building. Duplicate names are rejected."""
+    try:
+        logger.info("Entering into update building API")
+        data = await building_service.update_building(db, current_user.hostel_id, building_id, payload.name.strip())
+        logger.info("Task completed in update building API")
+        return _ok("Building updated successfully", data)
+    except LookupError:
+        return _fail("Building not found", status.HTTP_404_NOT_FOUND)
+    except ValueError:
+        return _fail("Building already exists", status.HTTP_400_BAD_REQUEST)
+    except Exception as e:
+        logger.error(f"Failed to update building: {e}", exc_info=True)
+        return _fail("Failed to update building")
+
+
+@router.delete("/buildings/{building_id}", dependencies=[Depends(JWTBearer())])
+async def delete_building(request: Request, building_id: int, current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    """Delete a building with no rooms. A building that still has rooms cannot be deleted."""
+    try:
+        logger.info("Entering into delete building API")
+        data = await building_service.delete_building(db, current_user.hostel_id, building_id)
+        logger.info("Task completed in delete building API")
+        return _ok("Building deleted successfully", data)
+    except LookupError:
+        return _fail("Building not found", status.HTTP_404_NOT_FOUND)
+    except ValueError as e:
+        return _fail(str(e), status.HTTP_400_BAD_REQUEST)
+    except Exception as e:
+        logger.error(f"Failed to delete building: {e}", exc_info=True)
+        return _fail("Failed to delete building")
 
 
 @router.post("/buildings/{building_id}/portions", dependencies=[Depends(JWTBearer())])
@@ -195,7 +229,7 @@ async def get_room(request: Request, room_id: int, current_user: User = Depends(
 
 @router.put("/rooms/{room_id}", dependencies=[Depends(JWTBearer())])
 async def update_room(request: Request, room_id: int, payload: RoomUpdate, current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
-    """Edit a room (number, type, portion). No floor field exists."""
+    """Edit a room (number, capacity, default rent, portion). No floor field exists."""
     try:
         logger.info("Entering into update room API")
         data = await building_service.update_room(db, current_user.hostel_id, room_id, payload)
@@ -208,6 +242,57 @@ async def update_room(request: Request, room_id: int, payload: RoomUpdate, curre
     except Exception as e:
         logger.error(f"Failed to update room: {e}", exc_info=True)
         return _fail("Failed to update room")
+
+
+@router.delete("/rooms/{room_id}", dependencies=[Depends(JWTBearer())])
+async def delete_room(request: Request, room_id: int, current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    """Delete a room with no residents in it. Rent history belongs to residents, so it is untouched."""
+    try:
+        logger.info("Entering into delete room API")
+        data = await building_service.delete_room(db, current_user.hostel_id, room_id)
+        logger.info("Task completed in delete room API")
+        return _ok("Room deleted successfully", data)
+    except LookupError:
+        return _fail("Room not found", status.HTTP_404_NOT_FOUND)
+    except ValueError as e:
+        return _fail(str(e), status.HTTP_400_BAD_REQUEST)
+    except Exception as e:
+        logger.error(f"Failed to delete room: {e}", exc_info=True)
+        return _fail("Failed to delete room")
+
+
+@router.post("/rooms/{room_id}/seats/{seat_id}/block", dependencies=[Depends(JWTBearer())])
+async def block_seat(request: Request, room_id: int, seat_id: int, current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    """Block a vacant seat (e.g. for maintenance). Occupied seats cannot be blocked."""
+    try:
+        logger.info("Entering into block seat API")
+        data = await building_service.block_seat(db, current_user.hostel_id, room_id, seat_id)
+        logger.info("Task completed in block seat API")
+        return _ok("Seat blocked successfully", data)
+    except LookupError:
+        return _fail("Room or seat not found", status.HTTP_404_NOT_FOUND)
+    except ValueError as e:
+        return _fail(str(e), status.HTTP_400_BAD_REQUEST)
+    except Exception as e:
+        logger.error(f"Failed to block seat: {e}", exc_info=True)
+        return _fail("Failed to block seat")
+
+
+@router.post("/rooms/{room_id}/seats/{seat_id}/unblock", dependencies=[Depends(JWTBearer())])
+async def unblock_seat(request: Request, room_id: int, seat_id: int, current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    """Unblock a blocked seat, making it vacant again."""
+    try:
+        logger.info("Entering into unblock seat API")
+        data = await building_service.unblock_seat(db, current_user.hostel_id, room_id, seat_id)
+        logger.info("Task completed in unblock seat API")
+        return _ok("Seat unblocked successfully", data)
+    except LookupError:
+        return _fail("Room or seat not found", status.HTTP_404_NOT_FOUND)
+    except ValueError as e:
+        return _fail(str(e), status.HTTP_400_BAD_REQUEST)
+    except Exception as e:
+        logger.error(f"Failed to unblock seat: {e}", exc_info=True)
+        return _fail("Failed to unblock seat")
 
 
 @router.get("/rooms/{room_id}/seats", dependencies=[Depends(JWTBearer())])

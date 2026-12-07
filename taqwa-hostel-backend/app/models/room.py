@@ -1,8 +1,10 @@
 """Room and Seat models.
 
 Room number is text set by the admin (e.g. "111") and unique per
-building. When a room is created, seats are auto-created from its
-room type: 2, 3, or 4 seats.
+building. When a room is created, seats are auto-created: from its
+seat_count when set (any capacity 1-12), otherwise from its room
+type: 2, 3, or 4 seats. default_rent is the room's standard monthly
+rent, used to prefill the Add Resident form (NULL = no default).
 """
 
 import enum
@@ -48,6 +50,8 @@ class Room(Base):
     portion_id = Column(Integer, ForeignKey("portions.id"), nullable=True, index=True)
     room_number = Column(String(50), nullable=False)
     room_type = Column(String(20), nullable=False)
+    seat_count = Column(Integer, nullable=True)
+    default_rent = Column(Integer, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 

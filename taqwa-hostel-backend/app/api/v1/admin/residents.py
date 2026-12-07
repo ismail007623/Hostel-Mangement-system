@@ -11,7 +11,7 @@ from app.core.logging_config import get_logger
 from app.core.security import JWTBearer
 from app.models.user import User
 from app.schemas.admin.extra_charge import ExtraChargeCreate, ExtraChargeUpdate
-from app.schemas.admin.resident import ResidentCreate
+from app.schemas.admin.resident import ResidentCreate, ResidentTransfer
 from app.services.admin import extra_charge_service, resident_service
 from pydantic import BaseModel
 
@@ -54,6 +54,24 @@ async def create_resident(request: Request, payload: ResidentCreate, current_use
     except Exception as e:
         logger.error(f"Failed to create resident: {e}", exc_info=True)
         return _fail("Failed to create resident")
+
+
+@router.post("/{resident_id}/transfer", dependencies=[Depends(JWTBearer())])
+async def transfer_resident(request: Request, resident_id: int, payload: ResidentTransfer, current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    """Move a resident to another (vacant) seat. The old seat becomes
+    vacant; rent cycles and payments stay with the resident."""
+    try:
+        logger.info("Entering into transfer resident API")
+        data = await resident_service.transfer_resident(db, current_user.hostel_id, resident_id, payload.seat_id)
+        logger.info("Task completed in transfer resident API")
+        return _ok("Resident transferred successfully", data)
+    except LookupError:
+        return _fail("Resident not found", status.HTTP_404_NOT_FOUND)
+    except ValueError as e:
+        return _fail(str(e), status.HTTP_400_BAD_REQUEST)
+    except Exception as e:
+        logger.error(f"Failed to transfer resident: {e}", exc_info=True)
+        return _fail("Failed to transfer resident")
 
 
 @router.get("", dependencies=[Depends(JWTBearer())])

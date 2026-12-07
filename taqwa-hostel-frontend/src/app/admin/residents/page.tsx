@@ -92,6 +92,7 @@ interface Room {
   id: number;
   room_number: string;
   room_type: string;
+  default_rent?: number | null;
 }
 interface RoomEx extends Room {
   buildingId: number;
@@ -445,6 +446,10 @@ function AddResidentWizard({
                   onChange={(e) => {
                     setRoomId(e.target.value);
                     setSeatId("");
+                    // Prefill the rent from the room's default when it has one;
+                    // the admin can still change it on step 3.
+                    const picked = roomsForBuilding.find((r) => r.id === Number(e.target.value));
+                    if (picked?.default_rent) set("monthly_rent", picked.default_rent);
                   }}
                   error={errors.room}
                   options={[

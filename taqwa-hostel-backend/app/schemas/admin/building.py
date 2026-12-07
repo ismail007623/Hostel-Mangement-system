@@ -4,11 +4,15 @@ from datetime import date
 
 from pydantic import BaseModel, Field
 
-from app.models.room import RoomType
-
 
 class BuildingCreate(BaseModel):
     """Create a building."""
+
+    name: str = Field(min_length=1, max_length=200)
+
+
+class BuildingUpdate(BaseModel):
+    """Rename a building (duplicate names are rejected)."""
 
     name: str = Field(min_length=1, max_length=200)
 
@@ -20,10 +24,15 @@ class PortionCreate(BaseModel):
 
 
 class RoomCreate(BaseModel):
-    """Create a room. Seats are auto-created from room_type (2/3/4)."""
+    """Create a room. Seats are auto-created: from seat_count when set
+    (any capacity 1-12), otherwise from room_type (2/3/4). room_type
+    is the display label (e.g. "4-seater"); when seat_count is given
+    without a room_type the label is derived from it."""
 
     room_number: str = Field(min_length=1, max_length=50)
-    room_type: RoomType
+    room_type: str | None = Field(default=None, min_length=1, max_length=20)
+    seat_count: int | None = Field(default=None, ge=1, le=12)
+    default_rent: int | None = Field(default=None, ge=0)
     portion_id: int | None = Field(default=None)
 
 
@@ -33,19 +42,27 @@ class RoomCreateFlexible(BaseModel):
     When building_id is blank: if exactly one building exists it is
     used; when no building exists a "Main Building" is auto-created
     and used. (When several buildings exist, a building is required.)
+    Capacity works like RoomCreate: seat_count (1-12) wins, otherwise
+    room_type (2/3/4) decides.
     """
 
     room_number: str = Field(min_length=1, max_length=50)
-    room_type: RoomType
+    room_type: str | None = Field(default=None, min_length=1, max_length=20)
+    seat_count: int | None = Field(default=None, ge=1, le=12)
+    default_rent: int | None = Field(default=None, ge=0)
     building_id: int | None = Field(default=None)
     portion_id: int | None = Field(default=None)
 
 
 class RoomUpdate(BaseModel):
-    """Edit a room: number, type and/or portion. No floor field."""
+    """Edit a room: number, type/capacity, default rent and/or portion.
+    No floor field. Changing the capacity grows seats or shrinks only
+    vacant ones (see building_service.update_room)."""
 
     room_number: str | None = Field(default=None, min_length=1, max_length=50)
-    room_type: RoomType | None = None
+    room_type: str | None = Field(default=None, min_length=1, max_length=20)
+    seat_count: int | None = Field(default=None, ge=1, le=12)
+    default_rent: int | None = Field(default=None, ge=0)
     portion_id: int | None = None
 
 

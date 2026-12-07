@@ -129,7 +129,11 @@ async def _get_vacant_seat_in_hostel(db: AsyncSession, hostel_id: int, seat_id: 
     """
     try:
         logger.info("Fetching seat from DB")
-        result = await db.execute(select(Seat).where(Seat.id == seat_id))
+        # Row lock: on Postgres this blocks a second assignment to the
+        # same seat until this transaction commits, so two admins can
+        # never book one seat twice. (SQLite ignores FOR UPDATE, and
+        # serialises writers anyway, so this stays safe in tests.)
+        result = await db.execute(select(Seat).where(Seat.id == seat_id).with_for_update())
         seat = result.scalars().first()
         if seat is None or seat.status != SeatStatus.VACANT.value:
             raise ValueError("Seat is not vacant")
@@ -205,6 +209,48 @@ async def create_resident_manual(db: AsyncSession, hostel_id: int, payload: Resi
     except Exception as e:
         logger.error(f"Database error while creating resident: {e}")
         raise Exception(f"Database error while creating resident: {e}")
+
+
+async def transfer_resident(db: AsyncSession, hostel_id: int, resident_id: int, seat_id: int) -> dict:
+    """Move an active resident to another seat, in one transaction.
+
+    The target seat is locked and must be vacant; the old seat becomes
+    vacant. Rent cycles and payments belong to the resident, so their
+    history is untouched — only the seat changes. The resident row is
+    locked too, so two transfers of the same resident cannot race.
+    """
+    try:
+        logger.info("Fetching resident from DB for transfer")
+        result = await db.execute(
+            select(Resident)
+            .where(Resident.id == resident_id, Resident.hostel_id == hostel_id)
+            .with_for_update()
+        )
+        resident = result.scalars().first()
+        if resident is None:
+            raise LookupError("Resident not found")
+        if resident.status != "active":
+            raise ValueError("Only an active resident can be moved")
+        if resident.seat_id == seat_id:
+            raise ValueError("Resident is already on this seat")
+        seat, room, building = await _get_vacant_seat_in_hostel(db, hostel_id, seat_id)
+        if resident.seat_id is not None:
+            result = await db.execute(
+                select(Seat).where(Seat.id == resident.seat_id).with_for_update()
+            )
+            old = result.scalars().first()
+            if old is not None and old.status == SeatStatus.OCCUPIED.value:
+                old.status = SeatStatus.VACANT.value
+        resident.seat_id = seat.id
+        seat.status = SeatStatus.OCCUPIED.value
+        await db.commit()
+        logger.info("Resident transferred successfully.")
+        return await _person_card(db, hostel_id, resident)
+    except (LookupError, ValueError):
+        raise
+    except Exception as e:
+        logger.error(f"Database error while transferring resident: {e}")
+        raise Exception(f"Database error while transferring resident: {e}")
 
 
 async def list_residents(

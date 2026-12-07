@@ -58,3 +58,11 @@ class PersonCardResponse(BaseModel):
     portion_name: str | None
     room_number: str | None
     seat_label: str | None
+
+
+class ResidentTransfer(BaseModel):
+    """Move a resident to another seat. The target seat must be vacant;
+    the old seat becomes vacant. Rent cycles and payments belong to
+    the resident, so their history is untouched by the move."""
+
+    seat_id: int

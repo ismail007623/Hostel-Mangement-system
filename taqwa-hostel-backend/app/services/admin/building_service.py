@@ -1,6 +1,6 @@
 """Admin building / portion / room / seat business logic."""
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging_config import get_logger
@@ -26,7 +26,17 @@ def _to_dict_room(r: Room) -> dict:
         "portion_id": r.portion_id,
         "room_number": r.room_number,
         "room_type": r.room_type,
+        "seat_count": r.seat_count,
+        "default_rent": r.default_rent,
     }
+
+
+def effective_seat_count(room: Room) -> int:
+    """Seats a room has: explicit seat_count wins, otherwise the
+    room_type (2/3/4-seater)."""
+    if room.seat_count:
+        return room.seat_count
+    return ROOM_SEAT_COUNT.get(room.room_type, 2)
 
 
 def _page_params(page: int, page_size: int) -> tuple[int, int]:
@@ -45,10 +55,11 @@ async def _room_card(db: AsyncSession, room: Room) -> dict:
     """Enrich a room with seat counts and its residents (for room cards)."""
     from app.services.admin import extra_charge_service
 
-    result = await db.execute(select(Seat).where(Seat.room_id == room.id))
+    result = await db.execute(select(Seat).where(Seat.room_id == room.id).order_by(Seat.id.asc()))
     seats = result.scalars().all()
     vacant = sum(1 for s in seats if s.status == SeatStatus.VACANT.value)
     occupied = sum(1 for s in seats if s.status == SeatStatus.OCCUPIED.value)
+    blocked = sum(1 for s in seats if s.status == SeatStatus.BLOCKED.value)
     seat_ids = [s.id for s in seats]
     residents: list[dict] = []
     if seat_ids:
@@ -67,11 +78,16 @@ async def _room_card(db: AsyncSession, room: Room) -> dict:
                     "seat_id": r.seat_id,
                 }
             )
+    result = await db.execute(select(Building).where(Building.id == room.building_id))
+    building = result.scalars().first()
     return {
         **_to_dict_room(room),
+        "building_name": building.name if building else None,
         "total_seats": len(seats),
         "vacant_seats": vacant,
         "occupied_seats": occupied,
+        "blocked_seats": blocked,
+        "seat_statuses": [s.status for s in seats],
         "residents": residents,
     }
 
@@ -126,7 +142,12 @@ async def create_building(db: AsyncSession, hostel_id: int, payload: BuildingCre
 
 
 async def list_buildings(db: AsyncSession, hostel_id: int, page: int = 1, page_size: int = 20) -> dict:
-    """List buildings in the hostel, paginated (default 20 per page)."""
+    """List buildings in the hostel, paginated (default 20 per page).
+
+    Each building carries live counts: rooms, total / vacant /
+    occupied / blocked seats — so the Manage Buildings view never
+    shows stale numbers.
+    """
     try:
         logger.info("Fetching buildings from DB")
         page, page_size = _page_params(page, page_size)
@@ -142,11 +163,172 @@ async def list_buildings(db: AsyncSession, hostel_id: int, page: int = 1, page_s
             .limit(page_size)
         )
         rows = result.scalars().all()
+        out: list[dict] = []
+        for b in rows:
+            d = _to_dict_building(b)
+            room_ids = (
+                await db.execute(select(Room.id).where(Room.building_id == b.id))
+            ).scalars().all()
+            total_seats = vacant = occupied = blocked = 0
+            if room_ids:
+                statuses = (
+                    await db.execute(select(Seat.status).where(Seat.room_id.in_(room_ids)))
+                ).scalars().all()
+                total_seats = len(statuses)
+                vacant = sum(1 for s in statuses if s == SeatStatus.VACANT.value)
+                occupied = sum(1 for s in statuses if s == SeatStatus.OCCUPIED.value)
+                blocked = sum(1 for s in statuses if s == SeatStatus.BLOCKED.value)
+            d.update(
+                {
+                    "room_count": len(room_ids),
+                    "total_seats": total_seats,
+                    "vacant_seats": vacant,
+                    "occupied_seats": occupied,
+                    "blocked_seats": blocked,
+                }
+            )
+            out.append(d)
         logger.info("Buildings fetched successfully.")
-        return _paginated([_to_dict_building(r) for r in rows], total, page, page_size)
+        return _paginated(out, total, page, page_size)
     except Exception as e:
         logger.error(f"Database error while fetching buildings: {e}")
         raise Exception(f"Database error while fetching buildings: {e}")
+
+
+async def update_building(db: AsyncSession, hostel_id: int, building_id: int, name: str) -> dict:
+    """Rename a building. Duplicate names in the hostel are rejected."""
+    try:
+        logger.info("Fetching building from DB for update")
+        building = await _get_building(db, hostel_id, building_id)
+        if building is None:
+            raise LookupError("Building not found")
+        result = await db.execute(
+            select(Building).where(
+                Building.hostel_id == hostel_id, Building.name == name, Building.id != building_id
+            )
+        )
+        if result.scalars().first():
+            raise ValueError("Building already exists")
+        building.name = name
+        await db.commit()
+        await db.refresh(building)
+        logger.info("Building updated successfully.")
+        return _to_dict_building(building)
+    except (LookupError, ValueError):
+        raise
+    except Exception as e:
+        logger.error(f"Database error while updating building: {e}")
+        raise Exception(f"Database error while updating building: {e}")
+
+
+async def delete_building(db: AsyncSession, hostel_id: int, building_id: int) -> dict:
+    """Delete a building that has no rooms left.
+
+    A building with rooms — and therefore possibly residents — cannot
+    be deleted; the admin must move or delete the rooms first.
+    """
+    try:
+        logger.info("Fetching building from DB for delete")
+        building = await _get_building(db, hostel_id, building_id)
+        if building is None:
+            raise LookupError("Building not found")
+        room_count = (
+            await db.execute(
+                select(func.count()).select_from(Room).where(Room.building_id == building_id)
+            )
+        ).scalar() or 0
+        if room_count > 0:
+            raise ValueError("Cannot delete a building that still has rooms")
+        await db.execute(delete(Portion).where(Portion.building_id == building_id))
+        await db.delete(building)
+        await db.commit()
+        logger.info("Building deleted successfully.")
+        return {"id": building_id, "deleted": True}
+    except (LookupError, ValueError):
+        raise
+    except Exception as e:
+        logger.error(f"Database error while deleting building: {e}")
+        raise Exception(f"Database error while deleting building: {e}")
+
+
+async def delete_room(db: AsyncSession, hostel_id: int, room_id: int) -> dict:
+    """Delete a room with no occupied seats.
+
+    Vacant and blocked seats go with the room. Rent cycles and
+    payments belong to residents, not rooms, so no resident's
+    financial history is touched — and a room with a resident in it
+    cannot be deleted at all.
+    """
+    try:
+        logger.info("Fetching room from DB for delete")
+        room = await _get_room_in_hostel(db, hostel_id, room_id)
+        if room is None:
+            raise LookupError("Room not found")
+        seats = (await db.execute(select(Seat).where(Seat.room_id == room.id))).scalars().all()
+        if any(s.status == SeatStatus.OCCUPIED.value for s in seats):
+            raise ValueError("Cannot delete a room that has residents in it")
+        await db.execute(delete(Seat).where(Seat.room_id == room.id))
+        await db.delete(room)
+        await db.commit()
+        logger.info("Room deleted successfully.")
+        return {"id": room_id, "deleted": True}
+    except (LookupError, ValueError):
+        raise
+    except Exception as e:
+        logger.error(f"Database error while deleting room: {e}")
+        raise Exception(f"Database error while deleting room: {e}")
+
+
+async def _get_seat_in_hostel(
+    db: AsyncSession, hostel_id: int, room_id: int, seat_id: int
+) -> Seat:
+    """Return a seat only when its room belongs to this hostel."""
+    room = await _get_room_in_hostel(db, hostel_id, room_id)
+    if room is None:
+        raise LookupError("Room not found")
+    result = await db.execute(select(Seat).where(Seat.id == seat_id, Seat.room_id == room_id))
+    seat = result.scalars().first()
+    if seat is None:
+        raise LookupError("Seat not found")
+    return seat
+
+
+async def block_seat(db: AsyncSession, hostel_id: int, room_id: int, seat_id: int) -> dict:
+    """Block a vacant seat (e.g. for maintenance). Occupied seats
+    cannot be blocked; an already-blocked seat stays blocked."""
+    try:
+        logger.info("Fetching seat from DB to block")
+        seat = await _get_seat_in_hostel(db, hostel_id, room_id, seat_id)
+        if seat.status == SeatStatus.OCCUPIED.value:
+            raise ValueError("Cannot block an occupied seat")
+        seat.status = SeatStatus.BLOCKED.value
+        await db.commit()
+        logger.info("Seat blocked successfully.")
+        return {"id": seat.id, "room_id": seat.room_id, "seat_label": seat.seat_label, "status": seat.status}
+    except (LookupError, ValueError):
+        raise
+    except Exception as e:
+        logger.error(f"Database error while blocking seat: {e}")
+        raise Exception(f"Database error while blocking seat: {e}")
+
+
+async def unblock_seat(db: AsyncSession, hostel_id: int, room_id: int, seat_id: int) -> dict:
+    """Unblock a blocked seat, making it vacant again. Only blocked
+    seats can be unblocked."""
+    try:
+        logger.info("Fetching seat from DB to unblock")
+        seat = await _get_seat_in_hostel(db, hostel_id, room_id, seat_id)
+        if seat.status != SeatStatus.BLOCKED.value:
+            raise ValueError("Only a blocked seat can be unblocked")
+        seat.status = SeatStatus.VACANT.value
+        await db.commit()
+        logger.info("Seat unblocked successfully.")
+        return {"id": seat.id, "room_id": seat.room_id, "seat_label": seat.seat_label, "status": seat.status}
+    except (LookupError, ValueError):
+        raise
+    except Exception as e:
+        logger.error(f"Database error while unblocking seat: {e}")
+        raise Exception(f"Database error while unblocking seat: {e}")
 
 
 async def create_portion(db: AsyncSession, hostel_id: int, building_id: int, payload: PortionCreate) -> dict:
@@ -193,7 +375,11 @@ async def list_portions(db: AsyncSession, hostel_id: int, building_id: int) -> l
 
 
 async def create_room(db: AsyncSession, hostel_id: int, building_id: int, payload: RoomCreate) -> dict:
-    """Create a room and auto-create its seats (2/3/4 from room_type)."""
+    """Create a room and auto-create its seats.
+
+    Capacity: seat_count (1-12) wins when given; otherwise the
+    room_type (2/3/4-seater). At least one of them is required.
+    """
     try:
         logger.info("Fetching building from DB")
         building = await _get_building(db, hostel_id, building_id)
@@ -214,15 +400,24 @@ async def create_room(db: AsyncSession, hostel_id: int, building_id: int, payloa
         )
         if result.scalars().first():
             raise ValueError("Room number already exists in this building")
+        if payload.seat_count is not None:
+            count = payload.seat_count
+            label = payload.room_type or f"{payload.seat_count}-seater"
+        elif payload.room_type in ROOM_SEAT_COUNT:
+            count = ROOM_SEAT_COUNT[payload.room_type]
+            label = payload.room_type
+        else:
+            raise ValueError("Seat count is required for this room type")
         room = Room(
             building_id=building_id,
             portion_id=payload.portion_id,
             room_number=payload.room_number,
-            room_type=payload.room_type.value,
+            room_type=label,
+            seat_count=payload.seat_count,
+            default_rent=payload.default_rent,
         )
         db.add(room)
         await db.flush()
-        count = ROOM_SEAT_COUNT.get(payload.room_type.value, 2)
         seats = [
             Seat(room_id=room.id, seat_label=f"Seat {i}", status=SeatStatus.VACANT.value)
             for i in range(1, count + 1)
@@ -334,16 +529,23 @@ async def create_room_flexible(db: AsyncSession, hostel_id: int, payload) -> dic
     building = await resolve_building_for_room(db, hostel_id, payload.building_id)
     return await create_room(
         db, hostel_id, building.id,
-        RoomCreate(room_number=payload.room_number, room_type=payload.room_type, portion_id=payload.portion_id),
+        RoomCreate(
+            room_number=payload.room_number,
+            room_type=payload.room_type,
+            seat_count=payload.seat_count,
+            default_rent=payload.default_rent,
+            portion_id=payload.portion_id,
+        ),
     )
 
 
 async def update_room(db: AsyncSession, hostel_id: int, room_id: int, payload) -> dict:
-    """Edit a room's number / type / portion.
+    """Edit a room's number / capacity / default rent / portion.
 
-    Changing the type adjusts seats: growing adds vacant seats;
-    shrinking removes only vacant seats and fails when an occupied
-    seat would have to go (a resident lives there).
+    Changing the capacity adjusts seats: growing adds vacant seats;
+    shrinking removes only vacant seats (blocked seats in the tail go
+    too — they are empty beds) and fails when an occupied seat would
+    have to go (a resident lives there).
     """
     try:
         logger.info("Fetching room from DB for update")
@@ -366,8 +568,19 @@ async def update_room(db: AsyncSession, hostel_id: int, room_id: int, payload) -
             if result.scalars().first() is None:
                 raise LookupError("Portion not found")
             room.portion_id = payload.portion_id
-        if payload.room_type is not None and payload.room_type.value != room.room_type:
-            new_count = ROOM_SEAT_COUNT.get(payload.room_type.value, 2)
+        if payload.default_rent is not None:
+            room.default_rent = payload.default_rent
+        if payload.seat_count is not None or payload.room_type is not None:
+            if payload.seat_count is not None:
+                new_count = payload.seat_count
+                room.room_type = payload.room_type or f"{payload.seat_count}-seater"
+                room.seat_count = payload.seat_count
+            elif payload.room_type in ROOM_SEAT_COUNT:
+                new_count = ROOM_SEAT_COUNT[payload.room_type]
+                room.room_type = payload.room_type
+                room.seat_count = None
+            else:
+                raise ValueError("Seat count is required for this room type")
             result = await db.execute(select(Seat).where(Seat.room_id == room.id).order_by(Seat.id.asc()))
             seats = list(result.scalars().all())
             if new_count > len(seats):
@@ -379,7 +592,6 @@ async def update_room(db: AsyncSession, hostel_id: int, room_id: int, payload) -
                     raise ValueError("Cannot shrink the room — a resident occupies a seat that would be removed")
                 for s in extra:
                     await db.delete(s)
-            room.room_type = payload.room_type.value
         await db.commit()
         await db.refresh(room)
         logger.info("Room updated successfully.")
