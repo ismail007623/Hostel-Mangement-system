@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import { Footer, Header } from "@/components/SiteChrome";
 import ApplyForm from "@/components/ApplyForm";
 import { useLang } from "@/lib/i18n";
@@ -21,7 +22,9 @@ function ApplyPageInner() {
       <Header />
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10">
         <SectionTitle eyebrow={t.apply} title={t.applyTitle} sub={t.applySub} />
-        <ApplyForm />
+        <Suspense>
+          <ApplyForm />
+        </Suspense>
       </main>
       <Footer />
     </div>

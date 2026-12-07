@@ -66,7 +66,9 @@ async def test_public_seats_by_room_shape():
 
 
 async def test_uploads_static_serves_screenshot():
-    """An uploaded payment screenshot is viewable under /uploads."""
+    """An uploaded payment screenshot is viewable only through its
+    signed URL; the bare /uploads path no longer serves it (Phase 8
+    proof protection)."""
     headers = await _admin_headers()
     room_id = await _make_room(headers, building_name="P3 Building B", room_number="302")
     r = await client.get(f"/api/v1/admin/rooms/{room_id}/seats", headers=headers)
@@ -98,7 +100,11 @@ async def test_uploads_static_serves_screenshot():
     )
     assert r.status_code == 201, r.text
     screenshot_url = r.json()["data"]["screenshot_url"]
-    assert screenshot_url.startswith("uploads/")
-    r = await client.get(f"/{screenshot_url}")
+    assert screenshot_url.startswith("/uploads/payments/")
+    assert "sig=" in screenshot_url
+    r = await client.get(screenshot_url)
     assert r.status_code == 200
     assert r.content[:8] == fake_png[:8]
+    # The same file without a signature is not served.
+    r = await client.get(screenshot_url.split("?")[0])
+    assert r.status_code == 404

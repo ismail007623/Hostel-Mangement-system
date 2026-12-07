@@ -10,17 +10,19 @@ the app, adds CORS, and includes that one router.
 """
 
 import os
+from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.api.v1.router import api_router
+from app.core.config import settings
 from app.core.database import engine, init_db
 from app.core.logging_config import get_logger
+from app.services.admin.payment_service import verify_proof_signature
 
 logger = get_logger(__name__)
 logger.info("Starting Taqwa Hostel FastAPI application")
@@ -40,11 +42,32 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Serve uploaded rent screenshots so the admin can view them when
-# approving a payment (Phase 3). Files are only reachable by their
-# unguessable stored name; no listing is exposed.
+# Payment proofs are NOT served as public static files. A proof is
+# only reachable through a short-lived signed URL (see
+# payment_service.signed_proof_url), issued by the payment APIs to
+# the admin or to the resident who owns the payment. Unsigned,
+# expired or tampered links get a 404, so the file name alone is
+# never enough to open a proof.
 os.makedirs("uploads", exist_ok=True)
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+
+
+@app.get("/uploads/payments/{filename}")
+async def serve_payment_proof(filename: str, sig: str = Query(default=""), exp: int = Query(default=0)):
+    """Serve one payment proof behind a signed URL."""
+    safe_name = Path(filename).name
+    if safe_name != filename or not verify_proof_signature(safe_name, sig, exp):
+        return JSONResponse(
+            content={"succeed": False, "status": 404, "message": "Not found", "data": None},
+            status_code=404,
+        )
+    path = (Path(settings.upload_dir) / "payments" / safe_name).resolve()
+    base = (Path(settings.upload_dir) / "payments").resolve()
+    if base not in path.parents or not path.is_file():
+        return JSONResponse(
+            content={"succeed": False, "status": 404, "message": "Not found", "data": None},
+            status_code=404,
+        )
+    return FileResponse(path, media_type="image/png" if path.suffix.lower() == ".png" else "image/jpeg")
 
 
 @app.exception_handler(RequestValidationError)

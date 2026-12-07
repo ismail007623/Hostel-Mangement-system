@@ -19,6 +19,7 @@ class OnboardingRequest(BaseModel):
     start_date: date
     monthly_rent: int = Field(gt=0)
     security_paid: int = Field(ge=0, default=0)
+    preferred_room_type: str | None = Field(default=None, max_length=20)
 
 
 class InviteCreate(BaseModel):

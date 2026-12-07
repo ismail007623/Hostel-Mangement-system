@@ -88,10 +88,12 @@ async def _submit_payment(resident_headers: dict, cycle_id: int, amount: int, fi
 async def test_cycle_auto_created_on_approve_with_due_start_plus_30():
     """Approving an application creates a cycle due start + 30 days."""
     _room_id, seat_ids = await _make_room("201")
-    resident = await _approve_resident("03001110001", "35202-1111111-1", seat_ids[0], "2026-11-01")
+    start = date.today()
+    due = start + timedelta(days=30)
+    resident = await _approve_resident("03001110001", "35202-1111111-1", seat_ids[0], start.isoformat())
     cycle = await _current_cycle(_auth(resident["access_token"]))
-    assert cycle["start_date"] == "2026-11-01"
-    assert cycle["due_date"] == "2026-12-01"
+    assert cycle["start_date"] == start.isoformat()
+    assert cycle["due_date"] == due.isoformat()
     assert cycle["total_amount"] == 8000
     assert cycle["paid_amount"] == 0
     assert cycle["remaining"] == 8000
@@ -101,7 +103,10 @@ async def test_cycle_auto_created_on_approve_with_due_start_plus_30():
 async def test_partial_payment_approve_then_full_payment_creates_next_cycle():
     """Partial approve leaves remaining; full approve pays and creates the next cycle from the old due date."""
     _room_id, seat_ids = await _make_room("202")
-    resident = await _approve_resident("03001110002", "35202-2222222-2", seat_ids[0], "2026-11-01")
+    start = date.today()
+    due = start + timedelta(days=30)
+    next_due = due + timedelta(days=30)
+    resident = await _approve_resident("03001110002", "35202-2222222-2", seat_ids[0], start.isoformat())
     headers = _auth(resident["access_token"])
     admin = await _admin_headers()
     cycle = await _current_cycle(headers)
@@ -128,12 +133,12 @@ async def test_partial_payment_approve_then_full_payment_creates_next_cycle():
     payment_id2 = r.json()["data"]["id"]
     r = await client.post(f"/api/v1/admin/payments/{payment_id2}/approve", headers=admin)
     assert r.status_code == 200, r.text
-    assert r.json()["data"]["next_cycle"]["start_date"] == "2026-12-01"
-    assert r.json()["data"]["next_cycle"]["due_date"] == "2026-12-31"
+    assert r.json()["data"]["next_cycle"]["start_date"] == due.isoformat()
+    assert r.json()["data"]["next_cycle"]["due_date"] == next_due.isoformat()
     assert r.json()["data"]["next_cycle"]["total_amount"] == 8000
     new_cycle = await _current_cycle(headers)
     assert new_cycle["id"] != cycle_id
-    assert new_cycle["start_date"] == "2026-12-01"
+    assert new_cycle["start_date"] == due.isoformat()
     assert new_cycle["remaining"] == 8000
 
     # Paid list shows the finished cycle.

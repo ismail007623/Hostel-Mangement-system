@@ -6,16 +6,19 @@ cycle; the cycle changes only when the admin approves the payment.
 """
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_resident
 from app.core.database import get_db
 from app.core.logging_config import get_logger
 from app.core.security import JWTBearer
-from app.models.payment import PaymentMethod
+from app.models.payment import Payment, PaymentMethod
+from app.models.resident import Resident
 from app.models.user import User
 from app.services.admin import payment_service
+from app.services.admin.receipt_service import build_receipt_pdf
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/v1/resident/payments", tags=["resident-payments"])
@@ -31,6 +34,44 @@ def _fail(message: str, code: int = status.HTTP_500_INTERNAL_SERVER_ERROR):
     return JSONResponse(content={"succeed": False, "status": code, "message": message, "data": None}, status_code=code)
 
 
+@router.get("/{payment_id}/receipt", dependencies=[Depends(JWTBearer())])
+async def own_receipt(
+    request: Request,
+    payment_id: int,
+    current_user: User = Depends(get_current_resident),
+    db: AsyncSession = Depends(get_db),
+):
+    """Download the PDF receipt for one of the resident's own payments.
+
+    Receipts exist only for decided payments — a pending payment has
+    not been approved yet, so there is nothing to receipt.
+    """
+    try:
+        logger.info("Entering into own receipt API")
+        result = await db.execute(select(Resident).where(Resident.user_id == current_user.id))
+        resident = result.scalars().first()
+        if resident is None:
+            return _fail("Resident profile not found", status.HTTP_404_NOT_FOUND)
+        result = await db.execute(select(Payment).where(Payment.id == payment_id))
+        payment = result.scalars().first()
+        if payment is None or payment.resident_id != resident.id:
+            return _fail("Payment not found", status.HTTP_404_NOT_FOUND)
+        if payment.status == "pending":
+            return _fail("Receipt is available after approval", status.HTTP_400_BAD_REQUEST)
+        data = await payment_service.get_receipt_data(db, current_user.hostel_id, payment_id)
+        pdf = build_receipt_pdf(data)
+        return Response(
+            content=pdf,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="receipt-{data["reference"]}.pdf"'},
+        )
+    except LookupError:
+        return _fail("Payment not found", status.HTTP_404_NOT_FOUND)
+    except Exception as e:
+        logger.error(f"Failed to fetch own receipt: {e}", exc_info=True)
+        return _fail("Failed to fetch receipt")
+
+
 @router.post("", dependencies=[Depends(JWTBearer())])
 async def submit_payment(
     request: Request,
@@ -38,6 +79,9 @@ async def submit_payment(
     amount: int = Form(gt=0),
     method: str = Form(...),
     screenshot: UploadFile = File(...),
+    transaction_ref: str | None = Form(default=None),
+    method_detail: str | None = Form(default=None),
+    remarks: str | None = Form(default=None),
     current_user: User = Depends(get_current_resident),
     db: AsyncSession = Depends(get_db),
 ):
@@ -56,6 +100,9 @@ async def submit_payment(
             screenshot.filename,
             screenshot.content_type,
             file_bytes,
+            transaction_ref=transaction_ref,
+            method_detail=method_detail,
+            remarks=remarks,
         )
         logger.info("Task completed in submit payment API")
         return _ok("Payment submitted successfully", data, status.HTTP_201_CREATED)

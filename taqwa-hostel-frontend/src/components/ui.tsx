@@ -55,12 +55,25 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
 /* SectionTitle — page heading (28-30px semibold)                     */
 /* ------------------------------------------------------------------ */
 
-export function SectionTitle({ eyebrow, title, sub }: { eyebrow: string; title: string; sub?: string }) {
+export function SectionTitle({
+  eyebrow,
+  title,
+  sub,
+  actions,
+}: {
+  eyebrow: string;
+  title: string;
+  sub?: string;
+  actions?: ReactNode;
+}) {
   return (
-    <div className="mb-6">
-      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-success">{eyebrow}</p>
-      <h2 className="mt-1 text-[28px] font-semibold leading-tight text-ink sm:text-[30px]">{title}</h2>
-      {sub ? <p className="mt-2 max-w-2xl text-sm text-muted">{sub}</p> : null}
+    <div className="mb-6 flex flex-wrap items-start gap-3">
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-success">{eyebrow}</p>
+        <h2 className="mt-1 text-[28px] font-semibold leading-tight text-ink sm:text-[30px]">{title}</h2>
+        {sub ? <p className="mt-2 max-w-2xl text-sm text-muted">{sub}</p> : null}
+      </div>
+      {actions ? <div className="flex shrink-0 flex-wrap gap-2">{actions}</div> : null}
     </div>
   );
 }
@@ -77,6 +90,8 @@ const STATUS_STYLES: Record<string, string> = {
   due: "bg-amber-50 text-warning",
   due_soon: "bg-amber-50 text-warning",
   pending: "bg-amber-50 text-warning",
+  partial: "bg-amber-50 text-warning",
+  reversed: "bg-slate-100 text-muted",
   overdue: "bg-red-50 text-danger",
   rejected: "bg-red-50 text-danger",
   inactive: "bg-slate-100 text-muted",
@@ -794,6 +809,7 @@ export function MetricCard({
   tone = "default",
   href,
   hrefLabel,
+  onClick,
   extra,
   sparkline,
 }: {
@@ -805,12 +821,14 @@ export function MetricCard({
   tone?: MetricTone;
   href?: string;
   hrefLabel?: string;
+  /** Optional tap action (used for in-page filtering). */
+  onClick?: () => void;
   extra?: ReactNode;
   /** Real historical values for the top-right sparkline. Omit when
       no history exists — no trend is shown rather than a made-up one. */
   sparkline?: number[];
 }) {
-  const clickable = Boolean(href);
+  const clickable = Boolean(href) || Boolean(onClick);
   return (
     <Card
       className={`relative flex h-full flex-col p-4 ${
@@ -823,6 +841,14 @@ export function MetricCard({
         <Link
           href={href}
           aria-label={hrefLabel ?? `View ${label}`}
+          className="absolute inset-0 z-10 rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+        />
+      ) : null}
+      {onClick && !href ? (
+        <button
+          type="button"
+          onClick={onClick}
+          aria-label={`Show ${label}`}
           className="absolute inset-0 z-10 rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
         />
       ) : null}
@@ -873,8 +899,34 @@ export function TableBody({ children }: { children: ReactNode }) {
   return <tbody>{children}</tbody>;
 }
 
-export function TableRow({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <tr className={`border-t border-line first:border-t-0 hover:bg-page ${className}`}>{children}</tr>;
+export function TableRow({
+  children,
+  className = "",
+  onClick,
+}: {
+  children: ReactNode;
+  className?: string;
+  onClick?: () => void;
+}) {
+  return (
+    <tr
+      className={`border-t border-line first:border-t-0 hover:bg-page ${className}`}
+      onClick={onClick}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+    >
+      {children}
+    </tr>
+  );
 }
 
 export function TableHeadCell({ children, className = "" }: { children: ReactNode; className?: string }) {

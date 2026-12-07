@@ -62,4 +62,6 @@ class Application(Base):
     security_paid = Column(Integer, nullable=False, default=0)
     status = Column(String(20), nullable=False, default=ApplicationStatus.PENDING.value)
     reject_reason = Column(String(500), nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    preferred_room_type = Column(String(20), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())

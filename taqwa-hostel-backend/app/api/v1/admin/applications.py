@@ -1,5 +1,7 @@
 """Admin application endpoints: invite, list, approve, reject."""
 
+from datetime import date
+
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,10 +21,17 @@ router = APIRouter(prefix="/v1/admin/applications", tags=["admin-applications"])
 
 
 class ApproveRequest(BaseModel):
-    """Approve an application and assign a vacant seat."""
+    """Approve an application and assign a vacant seat.
+
+    Rent, security and joining date are optional corrections: when
+    omitted the application's own values are used.
+    """
 
     seat_id: int
     extras: list[ExtraChargeInput] = Field(default_factory=list)
+    monthly_rent: int | None = Field(default=None, gt=0)
+    security_paid: int | None = Field(default=None, ge=0)
+    start_date: date | None = None
 
 
 class RejectRequest(BaseModel):
@@ -49,11 +58,54 @@ async def create_invite(request: Request, payload: InviteCreate, current_user: U
         data = await resident_service.create_invite(db, current_user.hostel_id, payload)
         logger.info("Task completed in create invite API")
         return _ok("Invite created successfully", data, status.HTTP_201_CREATED)
-    except ValueError:
-        return _fail("Phone already registered", status.HTTP_400_BAD_REQUEST)
+    except ValueError as e:
+        return _fail(str(e), status.HTTP_400_BAD_REQUEST)
     except Exception as e:
         logger.error(f"Failed to create invite: {e}", exc_info=True)
         return _fail("Failed to create invite")
+
+
+@router.get("/invites", dependencies=[Depends(JWTBearer())])
+async def list_invites(request: Request, current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    """List still-unused invite links (with creation and expiry)."""
+    try:
+        logger.info("Entering into list invites API")
+        data = await resident_service.list_invites(db, current_user.hostel_id)
+        logger.info("Task completed in list invites API")
+        return _ok("Invites fetched successfully", data)
+    except Exception as e:
+        logger.error(f"Failed to fetch invites: {e}", exc_info=True)
+        return _fail("Failed to fetch invites")
+
+
+@router.post("/invites/{invite_id}/regenerate", dependencies=[Depends(JWTBearer())])
+async def regenerate_invite(request: Request, invite_id: int, current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    """Give an unused invite a fresh link. The old link stops working."""
+    try:
+        logger.info("Entering into regenerate invite API")
+        data = await resident_service.regenerate_invite(db, current_user.hostel_id, invite_id)
+        logger.info("Task completed in regenerate invite API")
+        return _ok("Invite regenerated successfully", data)
+    except LookupError:
+        return _fail("Invite not found", status.HTTP_404_NOT_FOUND)
+    except Exception as e:
+        logger.error(f"Failed to regenerate invite: {e}", exc_info=True)
+        return _fail("Failed to regenerate invite")
+
+
+@router.delete("/invites/{invite_id}", dependencies=[Depends(JWTBearer())])
+async def revoke_invite(request: Request, invite_id: int, current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    """Revoke an unused invite link."""
+    try:
+        logger.info("Entering into revoke invite API")
+        data = await resident_service.revoke_invite(db, current_user.hostel_id, invite_id)
+        logger.info("Task completed in revoke invite API")
+        return _ok("Invite revoked successfully", data)
+    except LookupError:
+        return _fail("Invite not found", status.HTTP_404_NOT_FOUND)
+    except Exception as e:
+        logger.error(f"Failed to revoke invite: {e}", exc_info=True)
+        return _fail("Failed to revoke invite")
 
 
 @router.get("", dependencies=[Depends(JWTBearer())])
@@ -69,18 +121,42 @@ async def list_applications(request: Request, current_user: User = Depends(get_c
         return _fail("Failed to fetch applications")
 
 
+@router.get("/{application_id}", dependencies=[Depends(JWTBearer())])
+async def get_application(request: Request, application_id: int, current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    """Fetch one full application row (details view)."""
+    try:
+        logger.info("Entering into get application API")
+        data = await resident_service.get_application(db, current_user.hostel_id, application_id)
+        logger.info("Task completed in get application API")
+        return _ok("Application fetched successfully", data)
+    except LookupError:
+        return _fail("Application not found", status.HTTP_404_NOT_FOUND)
+    except Exception as e:
+        logger.error(f"Failed to fetch application: {e}", exc_info=True)
+        return _fail("Failed to fetch application")
+
+
 @router.post("/{application_id}/approve", dependencies=[Depends(JWTBearer())])
 async def approve_application(request: Request, application_id: int, payload: ApproveRequest, current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
     """Approve an application and assign a seat (creates login + resident)."""
     try:
         logger.info("Entering into approve application API")
-        data = await resident_service.approve_application(db, current_user.hostel_id, application_id, payload.seat_id, payload.extras)
+        data = await resident_service.approve_application(
+            db,
+            current_user.hostel_id,
+            application_id,
+            payload.seat_id,
+            payload.extras,
+            monthly_rent=payload.monthly_rent,
+            security_paid=payload.security_paid,
+            start_date=payload.start_date,
+        )
         logger.info("Task completed in approve application API")
         return _ok("Application approved successfully", data)
     except LookupError:
         return _fail("Application not found", status.HTTP_404_NOT_FOUND)
-    except ValueError:
-        return _fail("Application cannot be approved", status.HTTP_400_BAD_REQUEST)
+    except ValueError as e:
+        return _fail(str(e), status.HTTP_400_BAD_REQUEST)
     except Exception as e:
         logger.error(f"Failed to approve application: {e}", exc_info=True)
         return _fail("Failed to approve application")
@@ -96,8 +172,8 @@ async def reject_application(request: Request, application_id: int, payload: Rej
         return _ok("Application rejected successfully", data)
     except LookupError:
         return _fail("Application not found", status.HTTP_404_NOT_FOUND)
-    except ValueError:
-        return _fail("Application cannot be rejected", status.HTTP_400_BAD_REQUEST)
+    except ValueError as e:
+        return _fail(str(e), status.HTTP_400_BAD_REQUEST)
     except Exception as e:
         logger.error(f"Failed to reject application: {e}", exc_info=True)
         return _fail("Failed to reject application")

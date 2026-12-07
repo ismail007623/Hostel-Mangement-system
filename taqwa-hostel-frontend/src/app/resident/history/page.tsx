@@ -3,8 +3,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { History } from "lucide-react";
-import { api, ApiError, formatDate, formatRs } from "@/lib/api";
+import { History, ReceiptText } from "lucide-react";
+import { api, ApiError, downloadFile, formatDate, formatRs } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { ResidentShell } from "@/components/ResidentShell";
 import {
@@ -32,6 +32,7 @@ interface Cycle {
 }
 interface Payment {
   id: number;
+  reference: string | null;
   amount: number;
   method: string;
   payment_date: string | null;
@@ -110,6 +111,7 @@ export default function ResidentHistoryPage() {
                     <TableHeadCell>Method</TableHeadCell>
                     <TableHeadCell>Date</TableHeadCell>
                     <TableHeadCell>Status</TableHeadCell>
+                    <TableHeadCell>Receipt</TableHeadCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -123,6 +125,25 @@ export default function ResidentHistoryPage() {
                         {p.reject_reason ? (
                           <span className="mt-1 block text-xs font-medium text-danger">{p.reject_reason}</span>
                         ) : null}
+                      </TableCell>
+                      <TableCell>
+                        {p.status === "approved" || p.status === "reversed" ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void downloadFile(
+                                `/api/v1/resident/payments/${p.id}/receipt`,
+                                `receipt-${p.reference ?? p.id}.pdf`
+                              ).catch(() => setError(t.tryAgain))
+                            }
+                            className="inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline"
+                          >
+                            <ReceiptText className="h-4 w-4" aria-hidden />
+                            Receipt
+                          </button>
+                        ) : (
+                          <span className="text-sm text-muted">—</span>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}

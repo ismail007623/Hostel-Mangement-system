@@ -34,9 +34,9 @@ async def apply(request: Request, payload: OnboardingRequest, db: AsyncSession =
             content={"succeed": True, "status": status.HTTP_201_CREATED, "message": "Application submitted successfully", "data": data},
             status_code=status.HTTP_201_CREATED,
         )
-    except ValueError:
+    except ValueError as e:
         return JSONResponse(
-            content={"succeed": False, "status": status.HTTP_400_BAD_REQUEST, "message": "Phone or CNIC already registered", "data": None},
+            content={"succeed": False, "status": status.HTTP_400_BAD_REQUEST, "message": str(e), "data": None},
             status_code=status.HTTP_400_BAD_REQUEST,
         )
     except Exception as e:

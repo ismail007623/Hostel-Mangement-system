@@ -5,7 +5,7 @@ The person card's next due date is start date + rent duration
 """
 
 import secrets
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,6 +23,25 @@ from app.services.resident import rent_service
 from app.utils.date_utils import next_due_date
 
 logger = get_logger(__name__)
+
+# An invite link stays usable this long after creation. No column is
+# needed: expiry is always created_at + this many days.
+INVITE_VALID_DAYS = 7
+
+
+def _invite_expires_at(created_at) -> datetime | None:
+    """Expiry of an invite created at `created_at` (or None)."""
+    if created_at is None:
+        return None
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=timezone.utc)
+    return created_at + timedelta(days=INVITE_VALID_DAYS)
+
+
+def _invite_expired(created_at) -> bool:
+    """True when an invite created at `created_at` is past its life."""
+    expires = _invite_expires_at(created_at)
+    return expires is not None and datetime.now(timezone.utc) > expires
 
 
 async def _due_for(db: AsyncSession, hostel_id: int, start: date) -> date:
@@ -381,12 +400,29 @@ async def create_invite(db: AsyncSession, hostel_id: int, payload: InviteCreate)
 
     The link is returned to the admin (Qari sends it on WhatsApp).
     The token itself is stored; the link is ``/apply?token=...``.
+    One active invite per phone: a second invite for the same phone
+    is rejected until the first is used, expired or revoked.
     """
     try:
         logger.info("Fetching user from DB for invite")
         result = await db.execute(select(User).where(User.phone == payload.phone))
         if result.scalars().first():
             raise ValueError("Phone already registered")
+        result = await db.execute(
+            select(Application).where(
+                Application.hostel_id == hostel_id,
+                Application.phone == payload.phone,
+                Application.cnic_number == "",
+                Application.status == ApplicationStatus.PENDING.value,
+            )
+        )
+        existing = result.scalars().first()
+        if existing is not None and not _invite_expired(existing.created_at):
+            raise ValueError("An invite for this phone already exists")
+        if existing is not None:
+            # The old one expired — clear it so the new one is the only one.
+            await db.delete(existing)
+            await db.flush()
         token = secrets.token_urlsafe(24)
         application = Application(
             hostel_id=hostel_id,
@@ -406,7 +442,15 @@ async def create_invite(db: AsyncSession, hostel_id: int, payload: InviteCreate)
         await db.commit()
         await db.refresh(application)
         logger.info("Invite created successfully.")
-        return {"application_id": application.id, "invite_token": token, "invite_link": f"/apply?token={token}"}
+        expires = _invite_expires_at(application.created_at)
+        return {
+            "application_id": application.id,
+            "invite_token": token,
+            "invite_link": f"/apply?token={token}",
+            "phone": application.phone,
+            "created_at": application.created_at.isoformat() if application.created_at else None,
+            "expires_at": expires.isoformat() if expires else None,
+        }
     except ValueError:
         raise
     except Exception as e:
@@ -414,8 +458,112 @@ async def create_invite(db: AsyncSession, hostel_id: int, payload: InviteCreate)
         raise Exception(f"Database error while creating invite: {e}")
 
 
+async def _get_unused_invite(db: AsyncSession, hostel_id: int, invite_id: int) -> Application | None:
+    """Return an unused invite placeholder row (no real application)."""
+    result = await db.execute(
+        select(Application).where(
+            Application.id == invite_id,
+            Application.hostel_id == hostel_id,
+            Application.cnic_number == "",
+            Application.status == ApplicationStatus.PENDING.value,
+        )
+    )
+    return result.scalars().first()
+
+
+def _invite_dict(a: Application) -> dict:
+    expires = _invite_expires_at(a.created_at)
+    return {
+        "id": a.id,
+        "phone": a.phone,
+        "full_name": a.full_name or None,
+        "created_at": a.created_at.isoformat() if a.created_at else None,
+        "expires_at": expires.isoformat() if expires else None,
+        "expired": _invite_expired(a.created_at),
+    }
+
+
+async def list_invites(db: AsyncSession, hostel_id: int) -> list[dict]:
+    """List still-unused invite links (expired ones are dropped)."""
+    try:
+        logger.info("Fetching invites from DB")
+        result = await db.execute(
+            select(Application)
+            .where(
+                Application.hostel_id == hostel_id,
+                Application.cnic_number == "",
+                Application.status == ApplicationStatus.PENDING.value,
+            )
+            .order_by(Application.created_at.desc())
+        )
+        rows = result.scalars().all()
+        out = []
+        for a in rows:
+            if _invite_expired(a.created_at):
+                await db.delete(a)
+                continue
+            out.append(_invite_dict(a))
+        await db.commit()
+        logger.info("Invites fetched successfully.")
+        return out
+    except Exception as e:
+        logger.error(f"Database error while fetching invites: {e}")
+        raise Exception(f"Database error while fetching invites: {e}")
+
+
+async def regenerate_invite(db: AsyncSession, hostel_id: int, invite_id: int) -> dict:
+    """Give an unused invite a fresh token (and a fresh 7-day life).
+    The old link stops working the moment the new one is created."""
+    try:
+        logger.info("Fetching invite from DB to regenerate")
+        invite = await _get_unused_invite(db, hostel_id, invite_id)
+        if invite is None:
+            raise LookupError("Invite not found")
+        invite.invite_token = secrets.token_urlsafe(24)
+        invite.created_at = datetime.now(timezone.utc)
+        await db.commit()
+        await db.refresh(invite)
+        logger.info("Invite regenerated successfully.")
+        return {
+            **_invite_dict(invite),
+            "invite_token": invite.invite_token,
+            "invite_link": f"/apply?token={invite.invite_token}",
+        }
+    except LookupError:
+        raise
+    except Exception as e:
+        logger.error(f"Database error while regenerating invite: {e}")
+        raise Exception(f"Database error while regenerating invite: {e}")
+
+
+async def revoke_invite(db: AsyncSession, hostel_id: int, invite_id: int) -> dict:
+    """Revoke an unused invite link. The link stops working at once;
+    nothing else is touched (no application was ever filed on it)."""
+    try:
+        logger.info("Fetching invite from DB to revoke")
+        invite = await _get_unused_invite(db, hostel_id, invite_id)
+        if invite is None:
+            raise LookupError("Invite not found")
+        await db.delete(invite)
+        await db.commit()
+        logger.info("Invite revoked successfully.")
+        return {"id": invite_id, "deleted": True}
+    except LookupError:
+        raise
+    except Exception as e:
+        logger.error(f"Database error while revoking invite: {e}")
+        raise Exception(f"Database error while revoking invite: {e}")
+
+
 async def create_application(db: AsyncSession, hostel_id: int, payload: OnboardingRequest, token: str | None = None) -> dict:
-    """Create a pending onboarding application from the public form."""
+    """Create a pending onboarding application from the public form.
+
+    When the form came from an invite link, the token is validated:
+    it must belong to a still-unused invite, and it must not be
+    expired (7 days). The invite is consumed at once — the same link
+    can never file a second application. The used token is kept on
+    the real application so its source stays "Invite link".
+    """
     try:
         logger.info("Fetching user from DB for application")
         result = await db.execute(select(User).where(User.phone == payload.phone))
@@ -432,9 +580,31 @@ async def create_application(db: AsyncSession, hostel_id: int, payload: Onboardi
         )
         if result.scalars().first():
             raise ValueError("An application with this CNIC is already pending")
+        stored_token = None
+        if token:
+            result = await db.execute(
+                select(Application).where(
+                    Application.hostel_id == hostel_id,
+                    Application.invite_token == token,
+                    Application.cnic_number == "",
+                    Application.status == ApplicationStatus.PENDING.value,
+                )
+            )
+            invite = result.scalars().first()
+            if invite is None:
+                raise ValueError("This invite link is invalid or has already been used")
+            if _invite_expired(invite.created_at):
+                await db.delete(invite)
+                await db.flush()
+                raise ValueError("This invite link has expired")
+            # One-time use: the placeholder is gone once the real
+            # application exists, so the link can never be reused.
+            await db.delete(invite)
+            await db.flush()
+            stored_token = token
         application = Application(
             hostel_id=hostel_id,
-            invite_token=token,
+            invite_token=stored_token,
             full_name=payload.full_name,
             father_name=payload.father_name,
             phone=payload.phone,
@@ -444,6 +614,7 @@ async def create_application(db: AsyncSession, hostel_id: int, payload: Onboardi
             start_date=payload.start_date,
             monthly_rent=payload.monthly_rent,
             security_paid=payload.security_paid,
+            preferred_room_type=payload.preferred_room_type,
             status=ApplicationStatus.PENDING.value,
         )
         db.add(application)
@@ -467,8 +638,51 @@ async def create_application(db: AsyncSession, hostel_id: int, payload: Onboardi
         raise Exception(f"Database error while creating application: {e}")
 
 
+async def _resident_id_for_application(db: AsyncSession, hostel_id: int, a: Application) -> int | None:
+    """Resident id for an approved application (None otherwise).
+
+    Residents are linked by phone: the approved application's phone
+    is the resident login phone.
+    """
+    if a.status != ApplicationStatus.APPROVED.value:
+        return None
+    result = await db.execute(
+        select(User).where(User.phone == a.phone, User.hostel_id == hostel_id)
+    )
+    user = result.scalars().first()
+    if user is None:
+        return None
+    result = await db.execute(
+        select(Resident).where(Resident.user_id == user.id, Resident.hostel_id == hostel_id)
+    )
+    resident = result.scalars().first()
+    return resident.id if resident else None
+
+
+def _application_dict(a: Application, resident_id: int | None = None) -> dict:
+    """Full application row for list and detail views."""
+    return {
+        "id": a.id,
+        "full_name": a.full_name,
+        "father_name": a.father_name,
+        "phone": a.phone,
+        "guardian_phone": a.guardian_phone,
+        "cnic_number": a.cnic_number,
+        "start_date": a.start_date.isoformat(),
+        "monthly_rent": a.monthly_rent,
+        "security_paid": a.security_paid,
+        "preferred_room_type": a.preferred_room_type,
+        "status": a.status,
+        "reject_reason": a.reject_reason,
+        "source": "Invite link" if a.invite_token else "Website",
+        "created_at": a.created_at.isoformat() if a.created_at else None,
+        "reviewed_at": a.reviewed_at.isoformat() if a.reviewed_at else None,
+        "resident_id": resident_id,
+    }
+
+
 async def list_applications(db: AsyncSession, hostel_id: int) -> list[dict]:
-    """List applications in the admin's hostel (pending first)."""
+    """List applications in the admin's hostel (newest first)."""
     try:
         logger.info("Fetching applications from DB")
         result = await db.execute(
@@ -482,23 +696,35 @@ async def list_applications(db: AsyncSession, hostel_id: int) -> list[dict]:
             # Skip placeholder invite rows that have no real application data.
             if not a.cnic_number:
                 continue
-            out.append(
-                {
-                    "id": a.id,
-                    "full_name": a.full_name,
-                    "phone": a.phone,
-                    "cnic_number": a.cnic_number,
-                    "start_date": a.start_date.isoformat(),
-                    "monthly_rent": a.monthly_rent,
-                    "security_paid": a.security_paid,
-                    "status": a.status,
-                }
-            )
+            out.append(_application_dict(a, await _resident_id_for_application(db, hostel_id, a)))
         logger.info("Applications fetched successfully.")
         return out
     except Exception as e:
         logger.error(f"Database error while fetching applications: {e}")
         raise Exception(f"Database error while fetching applications: {e}")
+
+
+async def get_application(db: AsyncSession, hostel_id: int, application_id: int) -> dict:
+    """Return one full application row (details view)."""
+    try:
+        logger.info("Fetching application from DB")
+        result = await db.execute(
+            select(Application).where(
+                Application.id == application_id, Application.hostel_id == hostel_id
+            )
+        )
+        application = result.scalars().first()
+        if application is None or not application.cnic_number:
+            raise LookupError("Application not found")
+        logger.info("Application fetched successfully.")
+        return _application_dict(
+            application, await _resident_id_for_application(db, hostel_id, application)
+        )
+    except LookupError:
+        raise
+    except Exception as e:
+        logger.error(f"Database error while fetching application: {e}")
+        raise Exception(f"Database error while fetching application: {e}")
 
 
 async def approve_application(
@@ -507,14 +733,26 @@ async def approve_application(
     application_id: int,
     seat_id: int,
     extras: list | None = None,
+    monthly_rent: int | None = None,
+    security_paid: int | None = None,
+    start_date: date | None = None,
 ) -> dict:
-    """Approve an application: create User + Resident, occupy the seat."""
+    """Approve an application: create User + Resident, occupy the seat.
+
+    The application row is locked first, so two admins approving the
+    same application at once cannot both succeed. Phone and CNIC are
+    revalidated right before the resident is created, and the seat is
+    revalidated vacant (locked) by _get_vacant_seat_in_hostel.
+    Rent, security and joining date may be corrected at approval time;
+    when omitted the application's own values are used. Extras are
+    created BEFORE the first cycle, so its total includes them.
+    """
     try:
         logger.info("Fetching application from DB")
         result = await db.execute(
-            select(Application).where(
-                Application.id == application_id, Application.hostel_id == hostel_id
-            )
+            select(Application)
+            .where(Application.id == application_id, Application.hostel_id == hostel_id)
+            .with_for_update()
         )
         application = result.scalars().first()
         if application is None:
@@ -524,6 +762,9 @@ async def approve_application(
         result = await db.execute(select(User).where(User.phone == application.phone))
         if result.scalars().first():
             raise ValueError("Phone already registered")
+        result = await db.execute(select(Resident).where(Resident.cnic_number == application.cnic_number))
+        if result.scalars().first():
+            raise ValueError("CNIC already registered")
         seat, room, building = await _get_vacant_seat_in_hostel(db, hostel_id, seat_id)
         user = User(
             hostel_id=hostel_id,
@@ -542,14 +783,15 @@ async def approve_application(
             father_name=application.father_name,
             guardian_phone=application.guardian_phone,
             cnic_number=application.cnic_number,
-            start_date=application.start_date,
-            monthly_rent=application.monthly_rent,
-            security_paid=application.security_paid,
+            start_date=start_date or application.start_date,
+            monthly_rent=monthly_rent if monthly_rent is not None else application.monthly_rent,
+            security_paid=security_paid if security_paid is not None else application.security_paid,
             status="active",
         )
         db.add(resident)
         seat.status = SeatStatus.OCCUPIED.value
         application.status = ApplicationStatus.APPROVED.value
+        application.reviewed_at = datetime.now(timezone.utc)
         await db.commit()
         await db.refresh(resident)
         from app.services.admin import extra_charge_service
@@ -568,13 +810,15 @@ async def approve_application(
 
 
 async def reject_application(db: AsyncSession, hostel_id: int, application_id: int, reason: str | None = None) -> dict:
-    """Reject a pending application."""
+    """Reject a pending application. The reason and review time are
+    kept on the application; no resident or login is created, and no
+    seat is touched."""
     try:
         logger.info("Fetching application from DB")
         result = await db.execute(
-            select(Application).where(
-                Application.id == application_id, Application.hostel_id == hostel_id
-            )
+            select(Application)
+            .where(Application.id == application_id, Application.hostel_id == hostel_id)
+            .with_for_update()
         )
         application = result.scalars().first()
         if application is None:
@@ -583,6 +827,7 @@ async def reject_application(db: AsyncSession, hostel_id: int, application_id: i
             raise ValueError("Application is not pending")
         application.status = ApplicationStatus.REJECTED.value
         application.reject_reason = reason
+        application.reviewed_at = datetime.now(timezone.utc)
         await db.commit()
         logger.info("Application rejected successfully.")
         return {"id": application.id, "status": application.status}

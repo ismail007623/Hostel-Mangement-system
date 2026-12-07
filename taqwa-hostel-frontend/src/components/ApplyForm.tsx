@@ -5,12 +5,18 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { Card, ErrorBox, Field, PrimaryButton, inputCls } from "./ui";
 
 export default function ApplyForm() {
   const { t } = useLang();
+  const searchParams = useSearchParams();
+  // When the form came from an invite link, the token is sent with
+  // the submission so the backend can check the link is still live
+  // and mark it used. Without a token it is a plain website apply.
+  const token = searchParams.get("token") ?? "";
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -24,6 +30,7 @@ export default function ApplyForm() {
     start_date: new Date().toISOString().slice(0, 10),
     monthly_rent: 8000,
     security_paid: 0,
+    preferred_room_type: "",
   });
 
   const set = (key: keyof typeof form, value: string | number) => setForm((f) => ({ ...f, [key]: value }));
@@ -33,7 +40,11 @@ export default function ApplyForm() {
     setError("");
     setBusy(true);
     try {
-      await api("/api/v1/public/apply", { method: "POST", body: form });
+      const url = token ? `/api/v1/public/apply?token=${encodeURIComponent(token)}` : "/api/v1/public/apply";
+      await api(url, {
+        method: "POST",
+        body: { ...form, preferred_room_type: form.preferred_room_type || null },
+      });
       setDone(true);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.tryAgain);
@@ -79,6 +90,18 @@ export default function ApplyForm() {
         </Field>
         <Field label={t.securityPaid}>
           <input className={inputCls} type="number" min={0} value={form.security_paid} onChange={(e) => set("security_paid", Number(e.target.value))} />
+        </Field>
+        <Field label="Preferred room (optional)">
+          <select
+            className={inputCls}
+            value={form.preferred_room_type}
+            onChange={(e) => set("preferred_room_type", e.target.value)}
+          >
+            <option value="">No preference</option>
+            <option value="2-seater">2-seater</option>
+            <option value="3-seater">3-seater</option>
+            <option value="4-seater">4-seater</option>
+          </select>
         </Field>
         <div className="sm:col-span-2">
           {error ? <ErrorBox message={error} /> : null}

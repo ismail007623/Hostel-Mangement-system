@@ -8,7 +8,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, Suspense } from "react";
 import { api, waLink } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { Footer, Header, HOSTEL_PHONE, MAPS_URL, QARI_PHONE } from "./SiteChrome";
@@ -220,7 +220,9 @@ export default function Landing({ slug }: { slug: string }) {
             {/* Apply */}
             <section id="apply" className="mx-auto max-w-6xl px-4 py-8">
               <SectionTitle eyebrow={t.apply} title={t.applyTitle} sub={t.applySub} />
-              <ApplyForm />
+              <Suspense>
+                <ApplyForm />
+              </Suspense>
             </section>
           </>
         )}
