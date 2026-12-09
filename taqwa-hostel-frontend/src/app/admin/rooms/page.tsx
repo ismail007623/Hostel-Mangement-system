@@ -1,20 +1,22 @@
-/* Admin rooms: building selector -> compact room cards -> room view modal.
-   Building create / rename / delete, room create / edit / delete and
-   room view are all proper modal pop-outs (no inline forms on the page).
-   Room create: room number + seat count (1-12, seats auto-created) +
-   optional default rent, building OPTIONAL — blank uses the only
-   building, or auto-creates a "Main Building" when there is none.
-   No floor field anywhere. Search and availability filters are
-   client-side over the loaded page: the backend room list endpoints
-   take no search/availability parameter. Summary cards come from the
-   live dashboard API. Seat block/unblock and resident transfers use
-   the real backend endpoints; blocked seats are grey on the cards. */
+/* Admin rooms: compact room cards -> room view modal.
+   No building controls anywhere on this page — rooms are listed for
+   the whole hostel (GET /api/v1/admin/rooms) and a new room is created
+   without picking a building: the backend uses the only building, or
+   auto-creates a "Main Building" when there is none. Room create /
+   edit / delete and room view are all proper modal pop-outs (no inline
+   forms on the page). Room create: room number + seat count (1-12,
+   seats auto-created) + optional default rent. No floor field
+   anywhere. Search and availability filters are client-side over the
+   loaded page: the backend room list endpoints take no
+   search/availability parameter. Summary cards come from the live
+   dashboard API. Seat block/unblock and resident transfers use the
+   real backend endpoints; blocked seats are grey on the cards. */
 
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowRightLeft, Ban, BedDouble, BedSingle, Building2, Check, DoorOpen, Eye, MoreVertical, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { ArrowRightLeft, Ban, BedDouble, BedSingle, Check, DoorOpen, Eye, MoreVertical, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { api, ApiError, formatRs, unwrapPage, type Page } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { AdminShell } from "@/components/AdminShell";
@@ -41,15 +43,6 @@ import {
 } from "@/components/ui";
 import type { ExtraCharge } from "@/components/ExtraCharges";
 
-interface Building {
-  id: number;
-  name: string;
-  room_count?: number;
-  total_seats?: number;
-  vacant_seats?: number;
-  occupied_seats?: number;
-  blocked_seats?: number;
-}
 interface RoomResident {
   id: number;
   full_name: string;
@@ -90,7 +83,6 @@ interface DashboardSummary {
   total_seats: number;
   vacant_seats: number;
   occupied_seats: number;
-  total_buildings: number;
   total_rooms: number;
 }
 
@@ -112,8 +104,6 @@ function AdminRoomsPageContent() {
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
-  const [buildings, setBuildings] = useState<Building[]>([]);
-  const [activeBuilding, setActiveBuilding] = useState<Building | null>(null);
   const [rooms, setRooms] = useState<RoomCard[]>([]);
   const [roomsPage, setRoomsPage] = useState<Page<RoomCard> | null>(null);
   const [page, setPage] = useState(1);
@@ -129,23 +119,16 @@ function AdminRoomsPageContent() {
   const [person, setPerson] = useState<PersonCardData | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [modal, setModal] = useState<"building" | "room" | "edit" | "view" | "manage" | "transfer" | null>(null);
+  const [modal, setModal] = useState<"room" | "edit" | "view" | "transfer" | null>(null);
   const [modalError, setModalError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [newBuilding, setNewBuilding] = useState("");
   const [roomNumber, setRoomNumber] = useState("");
   const [seatCount, setSeatCount] = useState("2");
   const [defaultRent, setDefaultRent] = useState("");
-  const [roomBuildingId, setRoomBuildingId] = useState("");
-  const [roomPortion, setRoomPortion] = useState("");
-  const [portions, setPortions] = useState<{ id: number; name: string }[]>([]);
   const [editing, setEditing] = useState<RoomCard | null>(null);
   const [viewing, setViewing] = useState<RoomDetail | null>(null);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [search, setSearch] = useState("");
-  const [editingBuilding, setEditingBuilding] = useState<Building | null>(null);
-  const [editBuildingName, setEditBuildingName] = useState("");
-  const [deletingBuilding, setDeletingBuilding] = useState<Building | null>(null);
   const [deletingRoom, setDeletingRoom] = useState<RoomCard | null>(null);
   const [transferResident, setTransferResident] = useState<RoomResident | null>(null);
   const [transferRooms, setTransferRooms] = useState<RoomCard[]>([]);
@@ -156,17 +139,9 @@ function AdminRoomsPageContent() {
   const [seatBusy, setSeatBusy] = useState<number | null>(null);
 
   const loadRooms = useCallback(
-    async (building: Building | null, p = 1) => {
-      if (!building) {
-        setRooms([]);
-        setRoomsPage(null);
-        return;
-      }
+    async (p = 1) => {
       try {
-        const data = await api<Page<RoomCard>>(
-          `/api/v1/admin/buildings/${building.id}/rooms?page=${p}&page_size=20`,
-          { auth: true }
-        );
+        const data = await api<Page<RoomCard>>(`/api/v1/admin/rooms?page=${p}&page_size=20`, { auth: true });
         setRooms(data.items);
         setRoomsPage(data);
         setPage(p);
@@ -185,39 +160,10 @@ function AdminRoomsPageContent() {
     }
   }, []);
 
-  const loadBuildings = useCallback(async (): Promise<Building[]> => {
-    try {
-      const data = await api<Page<Building>>("/api/v1/admin/buildings?page=1&page_size=100", { auth: true });
-      const list = unwrapPage(data);
-      setBuildings(list);
-      // Auto-select when there is only one building.
-      if (list.length === 1) {
-        setActiveBuilding(list[0]);
-        loadRooms(list[0], 1);
-      }
-      return list;
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : t.tryAgain);
-      return [];
-    } finally {
-      setLoading(false);
-    }
-  }, [t, loadRooms]);
-
   useEffect(() => {
-    loadBuildings();
+    loadRooms(1).finally(() => setLoading(false));
     loadSummary();
-  }, [loadBuildings, loadSummary]);
-
-  useEffect(() => {
-    if (!roomBuildingId) {
-      setPortions([]);
-      return;
-    }
-    api<{ id: number; name: string }[]>(`/api/v1/admin/buildings/${roomBuildingId}/portions`, { auth: true })
-      .then(setPortions)
-      .catch(() => setPortions([]));
-  }, [roomBuildingId]);
+  }, [loadRooms, loadSummary]);
 
   const filteredRooms = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -227,14 +173,6 @@ function AdminRoomsPageContent() {
     if (availability === "full") return list.filter((r) => r.vacant_seats === 0);
     return list;
   }, [rooms, availability, search]);
-
-  function openBuilding(b: Building | null) {
-    setActiveBuilding(b);
-    setPerson(null);
-    setViewing(null);
-    applyAvailability("all");
-    loadRooms(b, 1);
-  }
 
   async function openView(room: RoomCard) {
     try {
@@ -260,24 +198,6 @@ function AdminRoomsPageContent() {
     setSaving(false);
   }
 
-  async function createBuilding(e: FormEvent) {
-    e.preventDefault();
-    setModalError("");
-    setSaving(true);
-    try {
-      await api("/api/v1/admin/buildings", { method: "POST", auth: true, body: { name: newBuilding.trim() } });
-      setNewBuilding("");
-      closeModal();
-      toast.success(t.saved);
-      loadBuildings();
-      loadSummary();
-    } catch (err) {
-      setModalError(err instanceof ApiError ? err.message : t.tryAgain);
-    } finally {
-      setSaving(false);
-    }
-  }
-
   async function createRoom(e: FormEvent) {
     e.preventDefault();
     setModalError("");
@@ -288,19 +208,11 @@ function AdminRoomsPageContent() {
         seat_count: Number(seatCount),
       };
       if (defaultRent.trim()) body.default_rent = Number(defaultRent);
-      if (roomBuildingId) body.building_id = Number(roomBuildingId);
-      if (roomPortion) body.portion_id = Number(roomPortion);
-      const created = await api<RoomCard>("/api/v1/admin/rooms", { method: "POST", auth: true, body });
+      await api<RoomCard>("/api/v1/admin/rooms", { method: "POST", auth: true, body });
       setRoomNumber("");
-      setRoomPortion("");
       closeModal();
       toast.success(t.saved);
-      const list = await loadBuildings();
-      const b = list.find((x) => x.id === created.building_id) ?? null;
-      if (b) {
-        setActiveBuilding(b);
-        loadRooms(b, 1);
-      }
+      loadRooms(1);
       loadSummary();
     } catch (err) {
       setModalError(err instanceof ApiError ? err.message : t.tryAgain);
@@ -328,7 +240,7 @@ function AdminRoomsPageContent() {
       closeModal();
       setEditing(null);
       toast.success(t.saved);
-      if (activeBuilding) loadRooms(activeBuilding, page);
+      loadRooms(page);
       loadSummary();
     } catch (err) {
       setModalError(err instanceof ApiError ? err.message : t.tryAgain);
@@ -350,11 +262,6 @@ function AdminRoomsPageContent() {
     setRoomNumber("");
     setSeatCount("2");
     setDefaultRent("");
-    // Pre-select the active building — or the only building, when there is one.
-    setRoomBuildingId(
-      activeBuilding ? String(activeBuilding.id) : buildings.length === 1 ? String(buildings[0].id) : ""
-    );
-    setRoomPortion("");
     setModalError("");
     setModal("room");
   }
@@ -366,51 +273,11 @@ function AdminRoomsPageContent() {
       await api(`/api/v1/admin/rooms/${deletingRoom.id}`, { method: "DELETE", auth: true });
       setDeletingRoom(null);
       toast.success(t.saved);
-      if (activeBuilding) loadRooms(activeBuilding, page);
+      loadRooms(page);
       loadSummary();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.tryAgain);
       setDeletingRoom(null);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function renameBuilding(e: FormEvent) {
-    e.preventDefault();
-    if (!editingBuilding) return;
-    setModalError("");
-    setSaving(true);
-    try {
-      await api(`/api/v1/admin/buildings/${editingBuilding.id}`, {
-        method: "PUT",
-        auth: true,
-        body: { name: editBuildingName.trim() },
-      });
-      setEditingBuilding(null);
-      toast.success(t.saved);
-      loadBuildings();
-      loadSummary();
-    } catch (err) {
-      setModalError(err instanceof ApiError ? err.message : t.tryAgain);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function deleteBuildingConfirmed() {
-    if (!deletingBuilding) return;
-    setSaving(true);
-    try {
-      await api(`/api/v1/admin/buildings/${deletingBuilding.id}`, { method: "DELETE", auth: true });
-      if (activeBuilding?.id === deletingBuilding.id) setActiveBuilding(null);
-      setDeletingBuilding(null);
-      toast.success(t.saved);
-      loadBuildings();
-      loadSummary();
-    } catch (err) {
-      setModalError(err instanceof ApiError ? err.message : t.tryAgain);
-      setDeletingBuilding(null);
     } finally {
       setSaving(false);
     }
@@ -434,7 +301,7 @@ function AdminRoomsPageContent() {
       });
       toast.success(t.saved);
       await refreshViewing(viewing.id);
-      if (activeBuilding) loadRooms(activeBuilding, page);
+      loadRooms(page);
       loadSummary();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.tryAgain);
@@ -488,7 +355,7 @@ function AdminRoomsPageContent() {
       toast.success(t.saved);
       setPerson(updated);
       if (viewing) await refreshViewing(viewing.id);
-      if (activeBuilding) loadRooms(activeBuilding, page);
+      loadRooms(page);
       loadSummary();
     } catch (err) {
       setModalError(err instanceof ApiError ? err.message : t.tryAgain);
@@ -512,13 +379,10 @@ function AdminRoomsPageContent() {
         <div>
           <h1 className="text-[28px] font-semibold leading-tight text-ink sm:text-[30px]">{t.rooms}</h1>
           <p className="mt-2 max-w-2xl text-sm text-muted">
-            Rooms are cards: seats, residents and rent at a glance. Pick a building, then add a room or a building.
+            Rooms are cards: seats, residents and rent at a glance.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" icon={Building2} onClick={() => { setNewBuilding(""); setModalError(""); setModal("building"); }}>
-            Add building
-          </Button>
           <Button icon={Plus} onClick={startCreateRoom}>
             Add room
           </Button>
@@ -532,8 +396,7 @@ function AdminRoomsPageContent() {
       ) : (
         <>
           {summary ? (
-            <div className="mb-4 grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
-              <MetricCard icon={Building2} label="Total buildings" value={summary.total_buildings} />
+            <div className="mb-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
               <MetricCard icon={DoorOpen} label="Total rooms" value={summary.total_rooms} />
               <MetricCard icon={BedSingle} label="Total seats" value={summary.total_seats} />
               <MetricCard icon={Users} label="Occupied seats" value={summary.occupied_seats} />
@@ -542,19 +405,6 @@ function AdminRoomsPageContent() {
           ) : null}
 
           <Toolbar className="mb-4">
-            <Select
-              aria-label="Building"
-              className="w-full sm:w-64"
-              value={activeBuilding ? String(activeBuilding.id) : ""}
-              onChange={(e) => {
-                const b = buildings.find((x) => x.id === Number(e.target.value)) ?? null;
-                openBuilding(b);
-              }}
-              options={[
-                { value: "", label: "All buildings — pick one" },
-                ...buildings.map((b) => ({ value: String(b.id), label: b.name })),
-              ]}
-            />
             <SearchInput
               aria-label="Search rooms"
               className="w-full sm:w-56"
@@ -573,36 +423,16 @@ function AdminRoomsPageContent() {
                 { value: "full", label: "Fully occupied" },
               ]}
             />
-            <Button
-              variant="secondary"
-              icon={Building2}
-              onClick={() => { setModalError(""); setEditingBuilding(null); setModal("manage"); }}
-            >
-              Manage buildings
-            </Button>
-            {activeBuilding ? (
-              <span className="ml-auto text-sm text-muted">
-                {roomsPage?.total ?? rooms.length} rooms · {totalVacant} vacant seats
-              </span>
-            ) : null}
+            <span className="ml-auto text-sm text-muted">
+              {roomsPage?.total ?? rooms.length} rooms · {totalVacant} vacant seats
+            </span>
           </Toolbar>
 
-          {buildings.length === 0 ? (
-            <EmptyState
-              icon={Building2}
-              title="No buildings yet"
-              description="Add a building, or add a room and a “Main Building” is created for you."
-              action={<Button icon={Plus} onClick={startCreateRoom}>Add room</Button>}
-            />
-          ) : !activeBuilding ? (
-            <Card>
-              <p className="text-sm text-muted">Pick a building above to see its rooms.</p>
-            </Card>
-          ) : rooms.length === 0 ? (
+          {rooms.length === 0 ? (
             <EmptyState
               icon={DoorOpen}
-              title="No rooms in this building yet"
-              description={`Add the first room to ${activeBuilding.name}.`}
+              title="No rooms yet"
+              description="Add the first room."
               action={<Button icon={Plus} onClick={startCreateRoom}>Add room</Button>}
             />
           ) : filteredRooms.length === 0 ? (
@@ -639,7 +469,7 @@ function AdminRoomsPageContent() {
                                 Room {r.room_number}
                               </span>
                               <span className="block text-xs text-muted">
-                                {r.building_name ?? ""}{r.building_name ? " · " : ""}{r.room_type}
+                                {r.room_type}
                                 {r.default_rent ? ` · ${formatRs(r.default_rent)}/mo` : ""}
                               </span>
                             </span>
@@ -776,7 +606,7 @@ function AdminRoomsPageContent() {
                     page={page}
                     pages={roomsPage.pages}
                     total={roomsPage.total}
-                    onPage={(p) => activeBuilding && loadRooms(activeBuilding, p)}
+                    onPage={(p) => loadRooms(p)}
                   />
                 </div>
               ) : null}
@@ -789,29 +619,6 @@ function AdminRoomsPageContent() {
           ) : null}
         </>
       )}
-
-      {modal === "building" ? (
-        <Modal title="Add building" onClose={closeModal}>
-          <form onSubmit={createBuilding} className="grid gap-4">
-            {modalError ? <ErrorBox message={modalError} /> : null}
-            <Input
-              label="Building name"
-              required
-              value={newBuilding}
-              onChange={(e) => setNewBuilding(e.target.value)}
-              placeholder="Building 1"
-            />
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" type="button" onClick={closeModal}>
-                Cancel
-              </Button>
-              <Button type="submit" loading={saving}>
-                Add building
-              </Button>
-            </div>
-          </form>
-        </Modal>
-      ) : null}
 
       {modal === "room" ? (
         <Modal title="Add room" onClose={closeModal}>
@@ -842,25 +649,6 @@ function AdminRoomsPageContent() {
               value={defaultRent}
               onChange={(e) => setDefaultRent(e.target.value)}
               helperText="Optional — prefilled as the rent when a resident is added to this room."
-            />
-            <Select
-              label="Building (optional)"
-              value={roomBuildingId}
-              onChange={(e) => setRoomBuildingId(e.target.value)}
-              helperText="Blank: uses the only building, or creates a “Main Building” when there is none."
-              options={[
-                { value: "", label: "— No building picked —" },
-                ...buildings.map((b) => ({ value: String(b.id), label: b.name })),
-              ]}
-            />
-            <Select
-              label="Portion (optional)"
-              value={roomPortion}
-              onChange={(e) => setRoomPortion(e.target.value)}
-              options={[
-                { value: "", label: "— No portion —" },
-                ...portions.map((p) => ({ value: String(p.id), label: p.name })),
-              ]}
             />
             <div className="flex justify-end gap-2">
               <Button variant="secondary" type="button" onClick={closeModal}>
@@ -921,9 +709,6 @@ function AdminRoomsPageContent() {
         <Modal title={`Room ${viewing.room_number} — ${viewing.room_type}`} onClose={closeModal} size="lg">
           <div className="grid gap-4">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
-              <span>
-                Building: <span className="font-semibold text-ink">{viewing.building_name ?? "—"}</span>
-              </span>
               <span>
                 Seats: <span className="font-semibold text-ink">{viewing.total_seats}</span> · Occupied{" "}
                 <span className="font-semibold text-ink">{viewing.occupied_seats}</span> · Vacant{" "}
@@ -1034,76 +819,6 @@ function AdminRoomsPageContent() {
           </div>
         </Modal>
       ) : null}
-      {modal === "manage" ? (
-        <Modal title="Manage buildings" onClose={closeModal} size="lg">
-          <div className="grid gap-3">
-            {modalError ? <ErrorBox message={modalError} /> : null}
-            {buildings.length === 0 ? (
-              <p className="text-sm text-muted">No buildings yet — add one from the header.</p>
-            ) : null}
-            {buildings.map((b) => (
-              <div key={b.id} className="rounded-card border border-line bg-page p-3">
-                {editingBuilding?.id === b.id ? (
-                  <form onSubmit={renameBuilding} className="flex flex-wrap items-end gap-2">
-                    <Input
-                      label="Building name"
-                      required
-                      value={editBuildingName}
-                      onChange={(e) => setEditBuildingName(e.target.value)}
-                    />
-                    <Button type="submit" loading={saving} className="h-11">
-                      Save
-                    </Button>
-                    <Button variant="secondary" type="button" className="h-11" onClick={() => setEditingBuilding(null)}>
-                      Cancel
-                    </Button>
-                  </form>
-                ) : (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="font-semibold text-ink">{b.name}</p>
-                      <p className="text-xs text-muted">
-                        {b.room_count ?? 0} rooms · {b.total_seats ?? 0} seats · {b.vacant_seats ?? 0} vacant ·{" "}
-                        {b.occupied_seats ?? 0} occupied
-                        {(b.blocked_seats ?? 0) > 0 ? ` · ${b.blocked_seats} blocked` : ""}
-                      </p>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button
-                        variant="secondary"
-                        className="h-9 px-3 text-xs"
-                        icon={Pencil}
-                        onClick={() => {
-                          setEditingBuilding(b);
-                          setEditBuildingName(b.name);
-                          setModalError("");
-                        }}
-                      >
-                        Rename
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        className="h-9 px-3 text-xs"
-                        icon={Trash2}
-                        onClick={() => {
-                          if ((b.room_count ?? 0) > 0) {
-                            setModalError("Cannot delete a building that still has rooms.");
-                          } else {
-                            setDeletingBuilding(b);
-                          }
-                        }}
-                      >
-                        Delete
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </Modal>
-      ) : null}
-
       {modal === "transfer" && transferResident ? (
         <Modal title={`Transfer ${transferResident.full_name}`} onClose={closeModal}>
           <form onSubmit={submitTransfer} className="grid gap-4">
@@ -1120,7 +835,7 @@ function AdminRoomsPageContent() {
                 { value: "", label: "Pick a room" },
                 ...transferRooms.map((r) => ({
                   value: String(r.id),
-                  label: `Room ${r.room_number} · ${r.building_name ?? ""} (${r.vacant_seats} vacant)`,
+                  label: `Room ${r.room_number} (${r.vacant_seats} vacant)`,
                 })),
               ]}
             />
@@ -1161,15 +876,6 @@ function AdminRoomsPageContent() {
         confirmLabel="Delete room"
         onConfirm={deleteRoomConfirmed}
         onCancel={() => setDeletingRoom(null)}
-        loading={saving}
-      />
-      <ConfirmDialog
-        open={deletingBuilding !== null}
-        title={deletingBuilding ? `Delete ${deletingBuilding.name}?` : "Delete building?"}
-        message="This building has no rooms. This cannot be undone."
-        confirmLabel="Delete building"
-        onConfirm={deleteBuildingConfirmed}
-        onCancel={() => setDeletingBuilding(null)}
         loading={saving}
       />
     </AdminShell>

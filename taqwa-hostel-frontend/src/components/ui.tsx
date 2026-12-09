@@ -390,6 +390,13 @@ export function Modal({
   size?: "md" | "lg";
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  // onClose is a new function on every parent render, so the effect below
+  // must not depend on it: autofocus runs once on mount only, and Escape
+  // calls the latest onClose through this ref. Depending on onClose
+  // re-ran the effect on every keystroke and yanked focus back to the
+  // first field (e.g. typing rent jumped back to room number).
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
@@ -397,7 +404,7 @@ export function Modal({
     const first = panel?.querySelector<HTMLElement>("input, select, textarea, button:not([aria-label='Close'])");
     (first ?? panel)?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
     document.addEventListener("keydown", onKey);
     const prevOverflow = document.body.style.overflow;
@@ -407,7 +414,8 @@ export function Modal({
       document.body.style.overflow = prevOverflow;
       previouslyFocused?.focus();
     };
-  }, [onClose]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div

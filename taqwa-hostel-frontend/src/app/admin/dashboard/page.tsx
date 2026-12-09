@@ -388,11 +388,11 @@ function RentDonut({
   const overdueLen = total > 0 ? (overdue / total) * C : 0;
 
   const legendRow =
-    "flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2.5 text-left text-sm font-medium text-ink hover:bg-page";
+    "flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-lg px-2 py-2.5 text-left text-sm font-medium text-ink hover:bg-page";
 
   return (
     <div>
-      <div className="flex flex-col items-center gap-4 sm:flex-row sm:gap-6">
+      <div className="flex flex-col items-center gap-4 2xl:flex-row 2xl:gap-6">
         <svg
           viewBox="0 0 180 180"
           role="img"
@@ -452,19 +452,19 @@ function RentDonut({
 
         <div className="w-full min-w-0 flex-1 divide-y divide-line">
           <Link href={`/admin/payments?status=approved&month=${monthParam}`} className={legendRow}>
-            <span className="flex min-w-0 items-center gap-2">
+            <span className="flex shrink-0 items-center gap-2">
               <span className="h-3 w-3 shrink-0 rounded-sm bg-success" aria-hidden />
               Collected
             </span>
-            <span className="shrink-0 font-semibold tabular-nums">{formatRs(collected)}</span>
+            <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums">{formatRs(collected)}</span>
           </Link>
-          <div className="flex items-center justify-between gap-2">
-            <Link href="/admin/rent?status=due" className={`${legendRow} flex-1`}>
-              <span className="flex min-w-0 items-center gap-2">
+          <div className="flex items-center gap-2">
+            <Link href="/admin/rent?status=due" className={`${legendRow} min-w-0 flex-1`}>
+              <span className="flex shrink-0 items-center gap-2">
                 <span className="h-3 w-3 shrink-0 rounded-sm bg-warning" aria-hidden />
                 Pending
               </span>
-              <span className="shrink-0 font-semibold tabular-nums">{formatRs(pending)}</span>
+              <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums">{formatRs(pending)}</span>
             </Link>
             <InfoTooltip
               text="Pending is the sum of what is still owed on open rent cycles that are due but not yet overdue. A partial payment counts only the amount still owed."
@@ -475,19 +475,19 @@ function RentDonut({
             href="/admin/rent?status=overdue"
             className={`${legendRow} ${overdue > 0 ? "text-danger" : "text-muted"}`}
           >
-            <span className="flex min-w-0 items-center gap-2">
+            <span className="flex shrink-0 items-center gap-2">
               <span className="h-3 w-3 shrink-0 rounded-sm bg-danger" aria-hidden />
               {overdue > 0 ? "Overdue" : "No overdue rent — all clear"}
             </span>
             {overdue > 0 ? (
-              <span className="shrink-0 font-semibold tabular-nums">{formatRs(overdue)}</span>
+              <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums">{formatRs(overdue)}</span>
             ) : (
-              <span aria-hidden>→</span>
+              <span className="shrink-0" aria-hidden>→</span>
             )}
           </Link>
-          <div className="mt-1 flex items-center justify-between gap-2 border-t border-line px-2 pt-2.5 text-sm">
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t border-line px-2 pt-2.5 text-sm">
             <span className="font-semibold text-ink">Total Expected Rent</span>
-            <span className="font-semibold tabular-nums text-ink">{formatRs(total)}</span>
+            <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-ink">{formatRs(total)}</span>
           </div>
         </div>
       </div>
