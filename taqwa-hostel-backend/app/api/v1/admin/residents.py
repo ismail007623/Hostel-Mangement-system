@@ -62,7 +62,7 @@ async def transfer_resident(request: Request, resident_id: int, payload: Residen
     vacant; rent cycles and payments stay with the resident."""
     try:
         logger.info("Entering into transfer resident API")
-        data = await resident_service.transfer_resident(db, current_user.hostel_id, resident_id, payload.seat_id)
+        data = await resident_service.transfer_resident(db, current_user.hostel_id, resident_id, payload.seat_id, admin_id=current_user.id)
         logger.info("Task completed in transfer resident API")
         return _ok("Resident transferred successfully", data)
     except LookupError:

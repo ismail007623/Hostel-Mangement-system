@@ -16,6 +16,7 @@ from app.models.building import Building, Portion
 from app.models.hostel import Hostel
 from app.models.resident import Application, ApplicationStatus, Resident
 from app.models.room import Room, Seat, SeatStatus
+from app.models.transfer import ResidentTransfer
 from app.models.user import User, UserRole
 from app.schemas.admin.resident import ResidentCreate
 from app.schemas.public.apply import InviteCreate, OnboardingRequest
@@ -109,6 +110,29 @@ async def _person_card(db: AsyncSession, hostel_id: int, resident: Resident) -> 
     except Exception as e:
         logger.error(f"Database error while fetching person card: {e}")
         raise Exception(f"Database error while fetching person card: {e}")
+
+
+async def _seat_location(db: AsyncSession, seat_id: int) -> tuple[str | None, str | None, str | None]:
+    """(building name, room number, seat label) for a seat id."""
+    try:
+        result = await db.execute(select(Seat).where(Seat.id == seat_id))
+        seat = result.scalars().first()
+        if seat is None:
+            return (None, None, None)
+        result = await db.execute(select(Room).where(Room.id == seat.room_id))
+        room = result.scalars().first()
+        if room is None:
+            return (None, None, seat.seat_label)
+        result = await db.execute(select(Building).where(Building.id == room.building_id))
+        building = result.scalars().first()
+        return (
+            building.name if building else None,
+            room.room_number,
+            seat.seat_label,
+        )
+    except Exception as e:
+        logger.error(f"Database error while fetching seat location: {e}")
+        raise Exception(f"Database error while fetching seat location: {e}")
 
 
 async def _summary(db: AsyncSession, hostel_id: int, resident: Resident) -> dict:
@@ -230,7 +254,7 @@ async def create_resident_manual(db: AsyncSession, hostel_id: int, payload: Resi
         raise Exception(f"Database error while creating resident: {e}")
 
 
-async def transfer_resident(db: AsyncSession, hostel_id: int, resident_id: int, seat_id: int) -> dict:
+async def transfer_resident(db: AsyncSession, hostel_id: int, resident_id: int, seat_id: int, admin_id: int | None = None) -> dict:
     """Move an active resident to another seat, in one transaction.
 
     The target seat is locked and must be vacant; the old seat becomes
@@ -253,6 +277,11 @@ async def transfer_resident(db: AsyncSession, hostel_id: int, resident_id: int, 
         if resident.seat_id == seat_id:
             raise ValueError("Resident is already on this seat")
         seat, room, building = await _get_vacant_seat_in_hostel(db, hostel_id, seat_id)
+        # Capture the old seat's labels before moving, for the
+        # transfer history the resident portal shows.
+        old_location = (None, None, None)
+        if resident.seat_id is not None:
+            old_location = await _seat_location(db, resident.seat_id)
         if resident.seat_id is not None:
             result = await db.execute(
                 select(Seat).where(Seat.id == resident.seat_id).with_for_update()
@@ -262,6 +291,19 @@ async def transfer_resident(db: AsyncSession, hostel_id: int, resident_id: int, 
                 old.status = SeatStatus.VACANT.value
         resident.seat_id = seat.id
         seat.status = SeatStatus.OCCUPIED.value
+        db.add(
+            ResidentTransfer(
+                resident_id=resident.id,
+                hostel_id=hostel_id,
+                from_building_name=old_location[0],
+                from_room_number=old_location[1],
+                from_seat_label=old_location[2],
+                to_building_name=building.name if building else None,
+                to_room_number=room.room_number if room else None,
+                to_seat_label=seat.seat_label,
+                transferred_by=admin_id,
+            )
+        )
         await db.commit()
         logger.info("Resident transferred successfully.")
         return await _person_card(db, hostel_id, resident)

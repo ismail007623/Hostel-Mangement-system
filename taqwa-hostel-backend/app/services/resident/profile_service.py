@@ -11,7 +11,8 @@ from app.core.logging_config import get_logger
 from app.models.building import Building, Portion
 from app.models.hostel import Hostel
 from app.models.resident import Resident
-from app.models.room import Room, Seat
+from app.models.room import ROOM_SEAT_COUNT, Room, Seat
+from app.models.transfer import ResidentTransfer
 from app.models.user import User
 from app.utils.date_utils import next_due_date
 
@@ -48,6 +49,16 @@ async def get_me(db: AsyncSession, user: User) -> dict:
             data["start_date"] = str(resident.start_date)
             data["monthly_rent"] = resident.monthly_rent
             data["security_paid"] = resident.security_paid
+            data["father_name"] = resident.father_name
+            data["guardian_name"] = resident.guardian_name
+            data["guardian_phone"] = resident.guardian_phone
+            data["cnic_number"] = resident.cnic_number
+            data["status"] = resident.status
+            data["notice_date"] = resident.notice_date.isoformat() if resident.notice_date else None
+            data["expected_checkout_date"] = (
+                resident.expected_checkout_date.isoformat() if resident.expected_checkout_date else None
+            )
+            data["checkout_date"] = resident.checkout_date.isoformat() if resident.checkout_date else None
         logger.info("Profile fetched successfully.")
         return data
     except Exception as e:
@@ -87,12 +98,18 @@ async def get_my_room(db: AsyncSession, user: User) -> dict:
 
         extras = await extra_charge_service.list_extras(db, user.hostel_id, resident.id)
         extras_total = sum(e["monthly_amount"] for e in extras if e["is_active"])
+        seat_count = None
+        if room:
+            seat_count = room.seat_count or ROOM_SEAT_COUNT.get(room.room_type)
+        transfers = await list_transfers(db, resident.id)
         return {
             "full_name": user.full_name,
+            "hostel_name": hostel.name if hostel else None,
             "building_name": building.name if building else None,
             "portion_name": portion_name,
             "room_number": room.room_number if room else None,
             "seat_label": seat.seat_label if seat else None,
+            "seat_count": seat_count,
             "monthly_rent": resident.monthly_rent,
             "extras": extras,
             "extras_total": extras_total,
@@ -100,12 +117,48 @@ async def get_my_room(db: AsyncSession, user: User) -> dict:
             "start_date": resident.start_date.isoformat(),
             "next_due_date": next_due_date(resident.start_date, duration).isoformat(),
             "security_paid": resident.security_paid,
+            "status": resident.status,
+            "notice_date": resident.notice_date.isoformat() if resident.notice_date else None,
+            "expected_checkout_date": (
+                resident.expected_checkout_date.isoformat() if resident.expected_checkout_date else None
+            ),
+            "checkout_date": resident.checkout_date.isoformat() if resident.checkout_date else None,
+            "transfers": transfers,
         }
     except LookupError:
         raise
     except Exception as e:
         logger.error(f"Database error while fetching resident room: {e}")
         raise Exception(f"Database error while fetching resident room: {e}")
+
+
+async def list_transfers(db: AsyncSession, resident_id: int) -> list[dict]:
+    """Transfer history for one resident, newest first."""
+    try:
+        logger.info("Fetching transfer history from DB")
+        result = await db.execute(
+            select(ResidentTransfer)
+            .where(ResidentTransfer.resident_id == resident_id)
+            .order_by(ResidentTransfer.created_at.desc(), ResidentTransfer.id.desc())
+        )
+        rows = result.scalars().all()
+        logger.info("Transfer history fetched successfully.")
+        return [
+            {
+                "id": r.id,
+                "from_building_name": r.from_building_name,
+                "from_room_number": r.from_room_number,
+                "from_seat_label": r.from_seat_label,
+                "to_building_name": r.to_building_name,
+                "to_room_number": r.to_room_number,
+                "to_seat_label": r.to_seat_label,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+            for r in rows
+        ]
+    except Exception as e:
+        logger.error(f"Database error while fetching transfer history: {e}")
+        raise Exception(f"Database error while fetching transfer history: {e}")
 
 
 async def update_guardian_phone(db: AsyncSession, user: User, guardian_phone: str) -> dict:

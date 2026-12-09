@@ -51,6 +51,26 @@ async def rent_history(request: Request, current_user: User = Depends(get_curren
         return _fail("Failed to fetch rent history")
 
 
+@router.get("/rent/ledger", dependencies=[Depends(JWTBearer())])
+async def own_ledger(request: Request, current_user: User = Depends(get_current_resident), db: AsyncSession = Depends(get_db)):
+    """Return the resident's own full rent ledger (backend totals)."""
+    try:
+        logger.info("Entering into own rent ledger API")
+        result = await db.execute(select(Resident).where(Resident.user_id == current_user.id))
+        resident = result.scalars().first()
+        if resident is None:
+            return _fail("Resident profile not found", status.HTTP_404_NOT_FOUND)
+        await rent_service.ensure_cycles_for_resident(db, resident)
+        data = await rent_service.get_resident_ledger(db, current_user.hostel_id, resident.id)
+        logger.info("Task completed in own rent ledger API")
+        return _ok("Rent ledger fetched successfully", data)
+    except LookupError:
+        return _fail("Resident profile not found", status.HTTP_404_NOT_FOUND)
+    except Exception as e:
+        logger.error(f"Failed to fetch own rent ledger: {e}", exc_info=True)
+        return _fail("Failed to fetch rent ledger")
+
+
 @router.get("/rent/current", dependencies=[Depends(JWTBearer())])
 async def current_rent(request: Request, current_user: User = Depends(get_current_resident), db: AsyncSession = Depends(get_db)):
     """Return the resident's current rent cycle (due date, remaining, status)."""

@@ -22,6 +22,7 @@ from app.api.v1.public import apply as public_apply
 from app.api.v1.public import hostel as public_hostel
 from app.api.v1.public import seats as public_seats
 from app.api.v1.resident import auth as resident_auth
+from app.api.v1.resident import dashboard as resident_dashboard
 from app.api.v1.resident import payments as resident_payments
 from app.api.v1.resident import profile as resident_profile
 from app.api.v1.resident import rent as resident_rent
@@ -42,6 +43,7 @@ api_router.include_router(admin_profile_edits.router)
 api_router.include_router(resident_profile.router)
 api_router.include_router(resident_rent.router)
 api_router.include_router(resident_payments.router)
+api_router.include_router(resident_dashboard.router)
 api_router.include_router(public_hostel.router)
 api_router.include_router(public_seats.router)
 api_router.include_router(public_apply.router)

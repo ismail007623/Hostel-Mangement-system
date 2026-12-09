@@ -283,6 +283,7 @@ async def submit_payment(
     transaction_ref: str | None = None,
     method_detail: str | None = None,
     remarks: str | None = None,
+    payment_date: date | None = None,
 ) -> dict:
     """Submit a rent payment for the logged-in resident only.
 
@@ -335,6 +336,10 @@ async def submit_payment(
             raise ValueError("Amount is more than the remaining rent")
         _validate_method(method, method_detail)
         validate_screenshot(filename, content_type, len(file_bytes))
+        if payment_date is None:
+            payment_date = date.today()
+        if payment_date > date.today():
+            raise ValueError("Payment date cannot be in the future")
 
         payment = Payment(
             resident_id=resident.id,
@@ -346,7 +351,7 @@ async def submit_payment(
             transaction_ref=(transaction_ref or "").strip() or None,
             remarks=(remarks or "").strip() or None,
             source="resident",
-            payment_date=date.today(),
+            payment_date=payment_date,
             status=PaymentStatus.PENDING.value,
         )
         db.add(payment)

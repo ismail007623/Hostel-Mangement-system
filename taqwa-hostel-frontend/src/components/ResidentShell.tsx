@@ -1,7 +1,9 @@
 /* Resident area shell: only a logged-in resident may enter.
    Role is verified with the backend (/me), not trusted from storage.
    The resident portal has its OWN sidebar with ONLY resident items
-   (Home, Pay, History, Profile, Logout) — no public nav.
+   (Dashboard, My Room, My Rent, Payments & History, My Profile,
+   Logout) — no public nav. The pay form lives at /resident/pay and
+   is reached from quick actions, not the nav.
    A resident only ever sees their own data — every resident endpoint
    takes the resident id from the JWT. Urdu toggle lives in the
    header (see src/components/shell.tsx). */
@@ -10,7 +12,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { History, Home, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { BedDouble, History, LayoutDashboard, ReceiptText, UserRound, type LucideIcon } from "lucide-react";
 import { api, loadSession } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { Loading } from "@/components/ui";
@@ -44,29 +46,39 @@ export function ResidentShell({ children }: { children: ReactNode }) {
   if (!ok) return <Loading label={t.loading} />;
 
   const titles: Record<string, string> = {
-    "/resident/home": t.home,
+    "/resident/home": t.dashboard,
+    "/resident/room": t.myRoom,
+    "/resident/rent": t.myRent,
     "/resident/pay": t.payRent,
-    "/resident/history": t.rentHistory,
-    "/resident/profile": t.editProfile,
+    "/resident/history": t.paymentsHistory,
+    "/resident/profile": t.myProfile,
   };
   const title = titles[pathname] ?? t.resident;
 
   const iconFor: Record<string, LucideIcon> = {
-    "/resident/home": Home,
-    "/resident/pay": Wallet,
+    "/resident/home": LayoutDashboard,
+    "/resident/room": BedDouble,
+    "/resident/rent": ReceiptText,
+    "/resident/pay": ReceiptText,
     "/resident/history": History,
     "/resident/profile": UserRound,
   };
   const item = (href: string): { href: string; label: string; icon: LucideIcon } => ({
     href,
     label: titles[href] ?? href,
-    icon: iconFor[href] ?? Home,
+    icon: iconFor[href] ?? LayoutDashboard,
   });
 
   const groups: ShellNavGroup[] = [
     {
       label: t.resident,
-      items: [item("/resident/home"), item("/resident/pay"), item("/resident/history"), item("/resident/profile")],
+      items: [
+        item("/resident/home"),
+        item("/resident/room"),
+        item("/resident/rent"),
+        item("/resident/history"),
+        item("/resident/profile"),
+      ],
     },
   ];
 

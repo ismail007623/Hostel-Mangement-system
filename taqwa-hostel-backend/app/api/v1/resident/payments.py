@@ -100,6 +100,7 @@ async def submit_payment(
     transaction_ref: str | None = Form(default=None),
     method_detail: str | None = Form(default=None),
     remarks: str | None = Form(default=None),
+    payment_date: str | None = Form(default=None),
     current_user: User = Depends(get_current_resident),
     db: AsyncSession = Depends(get_db),
 ):
@@ -108,6 +109,14 @@ async def submit_payment(
         logger.info("Entering into submit payment API")
         if method not in [m.value for m in PaymentMethod]:
             return _fail("Invalid payment method", status.HTTP_400_BAD_REQUEST)
+        parsed_date = None
+        if payment_date:
+            try:
+                from datetime import date as _date
+
+                parsed_date = _date.fromisoformat(payment_date)
+            except ValueError:
+                return _fail("Payment date must be YYYY-MM-DD", status.HTTP_400_BAD_REQUEST)
         file_bytes = await screenshot.read()
         data = await payment_service.submit_payment(
             db,
@@ -121,6 +130,7 @@ async def submit_payment(
             transaction_ref=transaction_ref,
             method_detail=method_detail,
             remarks=remarks,
+            payment_date=parsed_date,
         )
         logger.info("Task completed in submit payment API")
         return _ok("Payment submitted successfully", data, status.HTTP_201_CREATED)
@@ -134,6 +144,8 @@ async def submit_payment(
             return _fail("Amount is more than the remaining rent", status.HTTP_400_BAD_REQUEST)
         if "already fully paid" in message:
             return _fail("This rent cycle is already fully paid", status.HTTP_400_BAD_REQUEST)
+        if "cannot be in the future" in message:
+            return _fail("Payment date cannot be in the future", status.HTTP_400_BAD_REQUEST)
         logger.error(f"Failed to submit payment: {exc}")
         return _fail("Payment could not be submitted", status.HTTP_400_BAD_REQUEST)
     except Exception as e:
