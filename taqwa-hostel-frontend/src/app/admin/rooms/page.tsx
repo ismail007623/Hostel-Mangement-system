@@ -608,7 +608,7 @@ function AdminRoomsPageContent() {
                 </span>
               </div>
 
-              {roomsPage && roomsPage.pages > 1 ? (
+              {roomsPage ? (
                 <div className="mt-4">
                   <Pagination
                     page={page}
