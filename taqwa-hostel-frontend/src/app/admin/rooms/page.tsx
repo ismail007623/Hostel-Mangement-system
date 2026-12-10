@@ -16,7 +16,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowRightLeft, Ban, BedDouble, BedSingle, Check, DoorOpen, Eye, MoreVertical, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { ArrowRightLeft, Ban, BedDouble, BedSingle, Check, DoorOpen, Eye, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { api, ApiError, formatRs, unwrapPage, type Page } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { AdminShell } from "@/components/AdminShell";
@@ -25,8 +25,6 @@ import {
   Button,
   Card,
   ConfirmDialog,
-  DropdownMenu,
-  DropdownMenuItem,
   EmptyState,
   ErrorBox,
   IconButton,
@@ -474,30 +472,35 @@ function AdminRoomsPageContent() {
                               </span>
                             </span>
                           </span>
-                          <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                            <DropdownMenu
-                              label={`Actions for Room ${r.room_number}`}
-                              trigger={<IconButton label={`Actions for Room ${r.room_number}`} icon={MoreVertical} />}
-                            >
-                              <DropdownMenuItem icon={Eye} onSelect={() => openView(r)}>
-                                View details
-                              </DropdownMenuItem>
-                              <DropdownMenuItem icon={Pencil} onSelect={() => startEdit(r)}>
-                                Edit
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                icon={Trash2}
-                                onSelect={() => {
-                                  if (r.occupied_seats > 0) {
-                                    setError("Cannot delete a room that has residents in it.");
-                                  } else {
-                                    setDeletingRoom(r);
-                                  }
-                                }}
-                              >
-                                Delete room
-                              </DropdownMenuItem>
-                            </DropdownMenu>
+                          <span
+                            className="flex shrink-0 items-center gap-1.5"
+                            onClick={(e) => e.stopPropagation()}
+                            onKeyDown={(e) => e.stopPropagation()}
+                          >
+                            <IconButton
+                              label={`View Room ${r.room_number}`}
+                              icon={Eye}
+                              className="h-9 w-9 border-transparent bg-green-100 text-success hover:bg-green-200"
+                              onClick={() => openView(r)}
+                            />
+                            <IconButton
+                              label={`Edit Room ${r.room_number}`}
+                              icon={Pencil}
+                              className="h-9 w-9 border-transparent bg-green-100 text-success hover:bg-green-200"
+                              onClick={() => startEdit(r)}
+                            />
+                            <IconButton
+                              label={`Delete Room ${r.room_number}`}
+                              icon={Trash2}
+                              className="h-9 w-9 border-transparent bg-red-100 text-danger hover:bg-red-200"
+                              onClick={() => {
+                                if (r.occupied_seats > 0) {
+                                  setError("Cannot delete a room that has residents in it.");
+                                } else {
+                                  setDeletingRoom(r);
+                                }
+                              }}
+                            />
                           </span>
                         </div>
 
@@ -525,10 +528,15 @@ function AdminRoomsPageContent() {
                               <span className="text-[9px] font-semibold leading-none">{i + 1}</span>
                             </span>
                           ))}
-                          <span className="ml-1 text-sm font-medium text-muted">
-                            {r.vacant_seats} vacant · {r.occupied_seats} occupied
-                            {r.blocked_seats > 0 ? ` · ${r.blocked_seats} blocked` : ""}
+                          <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-success">
+                            <Users className="h-3.5 w-3.5" aria-hidden />
+                            {r.occupied_seats}/{r.vacant_seats}
                           </span>
+                          {r.blocked_seats > 0 ? (
+                            <span className="text-sm font-medium text-muted">
+                              · {r.blocked_seats} blocked
+                            </span>
+                          ) : null}
                         </div>
 
                         <div className="mt-3">
