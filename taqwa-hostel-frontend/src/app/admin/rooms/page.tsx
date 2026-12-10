@@ -164,9 +164,15 @@ function AdminRoomsPageContent() {
   }, [loadRooms, loadSummary]);
 
   const filteredRooms = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    // Match the room number the way it is shown on the card ("Room 112"), so
+    // typing "Room 112", "room112" or just "112" all find the same room.
+    const q = search.trim().toLowerCase().replace(/\s+/g, "");
     let list = rooms;
-    if (q) list = list.filter((r) => r.room_number.toLowerCase().includes(q));
+    if (q) {
+      list = list.filter((r) =>
+        `room${r.room_number}`.toLowerCase().replace(/\s+/g, "").includes(q)
+      );
+    }
     if (availability === "vacant") return list.filter((r) => r.vacant_seats > 0);
     if (availability === "full") return list.filter((r) => r.vacant_seats === 0);
     return list;
@@ -437,8 +443,18 @@ function AdminRoomsPageContent() {
             <EmptyState
               icon={DoorOpen}
               title="No rooms match this filter"
-              description="Try a different availability filter to see more rooms."
-              action={<Button variant="secondary" onClick={() => applyAvailability("all")}>Show all rooms</Button>}
+              description="Try a different search or availability filter to see more rooms."
+              action={
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSearch("");
+                    applyAvailability("all");
+                  }}
+                >
+                  Show all rooms
+                </Button>
+              }
             />
           ) : (
             <>
