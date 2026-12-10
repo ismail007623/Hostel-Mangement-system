@@ -34,6 +34,12 @@ class RoomCreate(BaseModel):
     seat_count: int | None = Field(default=None, ge=1, le=12)
     default_rent: int | None = Field(default=None, ge=0)
     portion_id: int | None = Field(default=None)
+    # What is installed in the room (AC / cooler / geyser). Room
+    # property only — it never auto-charges residents; extra charges
+    # stay per-resident.
+    has_ac: bool = False
+    has_cooler: bool = False
+    has_geyser: bool = False
 
 
 class RoomCreateFlexible(BaseModel):
@@ -52,6 +58,9 @@ class RoomCreateFlexible(BaseModel):
     default_rent: int | None = Field(default=None, ge=0)
     building_id: int | None = Field(default=None)
     portion_id: int | None = Field(default=None)
+    has_ac: bool = False
+    has_cooler: bool = False
+    has_geyser: bool = False
 
 
 class RoomUpdate(BaseModel):
@@ -64,6 +73,9 @@ class RoomUpdate(BaseModel):
     seat_count: int | None = Field(default=None, ge=1, le=12)
     default_rent: int | None = Field(default=None, ge=0)
     portion_id: int | None = None
+    has_ac: bool | None = None
+    has_cooler: bool | None = None
+    has_geyser: bool | None = None
 
 
 class BuildingResponse(BaseModel):

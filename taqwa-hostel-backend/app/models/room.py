@@ -9,7 +9,7 @@ rent, used to prefill the Add Resident form (NULL = no default).
 
 import enum
 
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, UniqueConstraint, func
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint, false, func
 
 from app.core.database import Base
 
@@ -52,6 +52,12 @@ class Room(Base):
     room_type = Column(String(20), nullable=False)
     seat_count = Column(Integer, nullable=True)
     default_rent = Column(Integer, nullable=True)
+    # What is installed in the room itself (a room property). This is
+    # separate from per-resident extra charges (the AC/cooler/geyser
+    # money a resident pays each month).
+    has_ac = Column(Boolean, nullable=False, server_default=false(), default=False)
+    has_cooler = Column(Boolean, nullable=False, server_default=false(), default=False)
+    has_geyser = Column(Boolean, nullable=False, server_default=false(), default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 

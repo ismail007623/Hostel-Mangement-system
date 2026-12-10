@@ -36,6 +36,7 @@ import {
   SearchInput,
   Select,
   StatusBadge,
+  Toggle,
   Toolbar,
   useToast,
 } from "@/components/ui";
@@ -58,6 +59,9 @@ interface RoomCard {
   room_type: string;
   seat_count: number | null;
   default_rent: number | null;
+  has_ac: boolean;
+  has_cooler: boolean;
+  has_geyser: boolean;
   building_name: string | null;
   total_seats: number;
   vacant_seats: number;
@@ -85,6 +89,14 @@ interface DashboardSummary {
 }
 
 type AvailabilityFilter = "all" | "vacant" | "full";
+
+type FacilityFilter = "all" | "ac" | "cooler" | "geyser";
+
+const FACILITY_LABELS: Record<Exclude<FacilityFilter, "all">, string> = {
+  ac: "AC",
+  cooler: "Cooler",
+  geyser: "Geyser",
+};
 
 function occupancy(room: RoomCard): { status: string; label: string } {
   if (room.vacant_seats === room.total_seats) return { status: "vacant", label: "Vacant" };
@@ -127,6 +139,10 @@ function AdminRoomsPageContent() {
   const [viewing, setViewing] = useState<RoomDetail | null>(null);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [search, setSearch] = useState("");
+  const [facilityFilter, setFacilityFilter] = useState<FacilityFilter>("all");
+  const [hasAc, setHasAc] = useState(false);
+  const [hasCooler, setHasCooler] = useState(false);
+  const [hasGeyser, setHasGeyser] = useState(false);
   const [deletingRoom, setDeletingRoom] = useState<RoomCard | null>(null);
   const [transferResident, setTransferResident] = useState<RoomResident | null>(null);
   const [transferRooms, setTransferRooms] = useState<RoomCard[]>([]);
@@ -173,10 +189,13 @@ function AdminRoomsPageContent() {
         `room${r.room_number}`.toLowerCase().replace(/\s+/g, "").includes(q)
       );
     }
+    if (facilityFilter === "ac") list = list.filter((r) => r.has_ac);
+    if (facilityFilter === "cooler") list = list.filter((r) => r.has_cooler);
+    if (facilityFilter === "geyser") list = list.filter((r) => r.has_geyser);
     if (availability === "vacant") return list.filter((r) => r.vacant_seats > 0);
     if (availability === "full") return list.filter((r) => r.vacant_seats === 0);
     return list;
-  }, [rooms, availability, search]);
+  }, [rooms, availability, facilityFilter, search]);
 
   async function openView(room: RoomCard) {
     try {
@@ -210,6 +229,9 @@ function AdminRoomsPageContent() {
       const body: Record<string, unknown> = {
         room_number: roomNumber.trim(),
         seat_count: Number(seatCount),
+        has_ac: hasAc,
+        has_cooler: hasCooler,
+        has_geyser: hasGeyser,
       };
       if (defaultRent.trim()) body.default_rent = Number(defaultRent);
       await api<RoomCard>("/api/v1/admin/rooms", { method: "POST", auth: true, body });
@@ -234,6 +256,9 @@ function AdminRoomsPageContent() {
       const body: Record<string, unknown> = {
         room_number: roomNumber.trim(),
         seat_count: Number(seatCount),
+        has_ac: hasAc,
+        has_cooler: hasCooler,
+        has_geyser: hasGeyser,
       };
       if (defaultRent.trim()) body.default_rent = Number(defaultRent);
       await api(`/api/v1/admin/rooms/${editing.id}`, {
@@ -258,6 +283,9 @@ function AdminRoomsPageContent() {
     setRoomNumber(room.room_number);
     setSeatCount(String(room.seat_count ?? room.total_seats));
     setDefaultRent(room.default_rent ? String(room.default_rent) : "");
+    setHasAc(room.has_ac);
+    setHasCooler(room.has_cooler);
+    setHasGeyser(room.has_geyser);
     setModalError("");
     setModal("edit");
   }
@@ -266,6 +294,9 @@ function AdminRoomsPageContent() {
     setRoomNumber("");
     setSeatCount("2");
     setDefaultRent("");
+    setHasAc(false);
+    setHasCooler(false);
+    setHasGeyser(false);
     setModalError("");
     setModal("room");
   }
@@ -427,6 +458,18 @@ function AdminRoomsPageContent() {
                 { value: "full", label: "Fully occupied" },
               ]}
             />
+            <Select
+              aria-label="Facilities"
+              className="w-full sm:w-56"
+              value={facilityFilter}
+              onChange={(e) => setFacilityFilter(e.target.value as FacilityFilter)}
+              options={[
+                { value: "all", label: "All facilities" },
+                { value: "ac", label: "Has AC" },
+                { value: "cooler", label: "Has cooler" },
+                { value: "geyser", label: "Has geyser" },
+              ]}
+            />
             <span className="ml-auto text-sm text-muted">
               {roomsPage?.total ?? rooms.length} rooms · {totalVacant} vacant seats
             </span>
@@ -546,7 +589,7 @@ function AdminRoomsPageContent() {
                           ))}
                           <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-success">
                             <Users className="h-3.5 w-3.5" aria-hidden />
-                            {r.occupied_seats}/{r.vacant_seats}
+                            {r.occupied_seats}/{r.total_seats}
                           </span>
                           {r.blocked_seats > 0 ? (
                             <span className="text-sm font-medium text-muted">
@@ -570,11 +613,21 @@ function AdminRoomsPageContent() {
                           </div>
                         </div>
 
-                        <div className="mt-3 flex items-center gap-2">
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
                           <StatusBadge status={occ.status} label={occ.label} />
                           <span className="text-xs text-muted">
                             {r.total_seats} seats
                           </span>
+                          {(["ac", "cooler", "geyser"] as const).map((f) =>
+                            r[`has_${f}`] ? (
+                              <span
+                                key={f}
+                                className="rounded-full bg-active px-2 py-0.5 text-[11px] font-semibold text-brand"
+                              >
+                                {FACILITY_LABELS[f]}
+                              </span>
+                            ) : null
+                          )}
                         </div>
 
                         <ul className="mt-3 grid gap-1 border-t border-line pt-3">
@@ -674,6 +727,26 @@ function AdminRoomsPageContent() {
               onChange={(e) => setDefaultRent(e.target.value)}
               helperText="Optional — prefilled as the rent when a resident is added to this room."
             />
+            <fieldset>
+              <legend className="mb-2 text-sm font-semibold text-ink">Facilities in this room</legend>
+              <div className="grid gap-2">
+                <span className="flex items-center justify-between text-sm text-ink">
+                  Air conditioning (AC)
+                  <Toggle label="Room has AC" checked={hasAc} onChange={setHasAc} />
+                </span>
+                <span className="flex items-center justify-between text-sm text-ink">
+                  Cooler
+                  <Toggle label="Room has cooler" checked={hasCooler} onChange={setHasCooler} />
+                </span>
+                <span className="flex items-center justify-between text-sm text-ink">
+                  Geyser
+                  <Toggle label="Room has geyser" checked={hasGeyser} onChange={setHasGeyser} />
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-muted">
+                This only marks what is installed in the room — it does not add any charge to residents.
+              </p>
+            </fieldset>
             <div className="flex justify-end gap-2">
               <Button variant="secondary" type="button" onClick={closeModal}>
                 Cancel
@@ -713,6 +786,23 @@ function AdminRoomsPageContent() {
               onChange={(e) => setDefaultRent(e.target.value)}
               helperText="Optional — prefilled as the rent when a resident is added to this room."
             />
+            <fieldset>
+              <legend className="mb-2 text-sm font-semibold text-ink">Facilities in this room</legend>
+              <div className="grid gap-2">
+                <span className="flex items-center justify-between text-sm text-ink">
+                  Air conditioning (AC)
+                  <Toggle label="Room has AC" checked={hasAc} onChange={setHasAc} />
+                </span>
+                <span className="flex items-center justify-between text-sm text-ink">
+                  Cooler
+                  <Toggle label="Room has cooler" checked={hasCooler} onChange={setHasCooler} />
+                </span>
+                <span className="flex items-center justify-between text-sm text-ink">
+                  Geyser
+                  <Toggle label="Room has geyser" checked={hasGeyser} onChange={setHasGeyser} />
+                </span>
+              </div>
+            </fieldset>
             <p className="text-xs text-muted">
               Shrinking a room only removes vacant seats — a room with a resident in a seat that would go cannot be
               shrunk.
@@ -748,6 +838,15 @@ function AdminRoomsPageContent() {
                   Default rent: <span className="font-semibold text-ink">{formatRs(viewing.default_rent)}/mo</span>
                 </span>
               ) : null}
+              <span>
+                Facilities:{" "}
+                <span className="font-semibold text-ink">
+                  {(["ac", "cooler", "geyser"] as const)
+                    .filter((f) => viewing[`has_${f}`])
+                    .map((f) => FACILITY_LABELS[f])
+                    .join(" · ") || "None"}
+                </span>
+              </span>
             </div>
             <div>
               <div className="flex items-center justify-between text-xs text-muted">

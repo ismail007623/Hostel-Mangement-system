@@ -28,6 +28,9 @@ def _to_dict_room(r: Room) -> dict:
         "room_type": r.room_type,
         "seat_count": r.seat_count,
         "default_rent": r.default_rent,
+        "has_ac": bool(r.has_ac),
+        "has_cooler": bool(r.has_cooler),
+        "has_geyser": bool(r.has_geyser),
     }
 
 
@@ -415,6 +418,9 @@ async def create_room(db: AsyncSession, hostel_id: int, building_id: int, payloa
             room_type=label,
             seat_count=payload.seat_count,
             default_rent=payload.default_rent,
+            has_ac=payload.has_ac,
+            has_cooler=payload.has_cooler,
+            has_geyser=payload.has_geyser,
         )
         db.add(room)
         await db.flush()
@@ -535,6 +541,9 @@ async def create_room_flexible(db: AsyncSession, hostel_id: int, payload) -> dic
             seat_count=payload.seat_count,
             default_rent=payload.default_rent,
             portion_id=payload.portion_id,
+            has_ac=payload.has_ac,
+            has_cooler=payload.has_cooler,
+            has_geyser=payload.has_geyser,
         ),
     )
 
@@ -570,6 +579,12 @@ async def update_room(db: AsyncSession, hostel_id: int, room_id: int, payload) -
             room.portion_id = payload.portion_id
         if payload.default_rent is not None:
             room.default_rent = payload.default_rent
+        if payload.has_ac is not None:
+            room.has_ac = payload.has_ac
+        if payload.has_cooler is not None:
+            room.has_cooler = payload.has_cooler
+        if payload.has_geyser is not None:
+            room.has_geyser = payload.has_geyser
         if payload.seat_count is not None or payload.room_type is not None:
             if payload.seat_count is not None:
                 new_count = payload.seat_count
