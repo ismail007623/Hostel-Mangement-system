@@ -1,0 +1,29 @@
+import { ZodError } from "zod";
+import { requireAdmin } from "@/server/auth";
+import { ApiError, fail, handle, ok } from "@/server/envelope";
+import { revokeInvite } from "@/server/services/admin/residentService";
+
+function parseId(value: string): number {
+  if (!/^-?\d+$/.test(value)) {
+    throw new ApiError(422, "Invalid data, please check fields", {
+      errors: [{ field: "invite_id", message: "Input should be a valid integer" }],
+    });
+  }
+  return Number(value);
+}
+
+export const DELETE = handle(async (req, ctx) => {
+  const currentUser = await requireAdmin(req);
+  const inviteId = parseId(ctx.params.inviteId);
+  try {
+    const data = await revokeInvite(currentUser.hostelId, inviteId);
+    return ok(data, "Invite revoked successfully");
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      return fail(404, "Invite not found");
+    }
+    if (err instanceof ApiError || err instanceof ZodError) throw err;
+    console.error("Failed to revoke invite", err);
+    return fail(500, "Failed to revoke invite");
+  }
+});

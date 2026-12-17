@@ -1,0 +1,8 @@
+node_modules/
+.next/
+out/
+.env
+.env.local
+
+# Uploaded payment proofs / photos (runtime data)
+uploads/

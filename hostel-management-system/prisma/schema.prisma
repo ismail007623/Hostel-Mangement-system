@@ -1,0 +1,415 @@
+// Hostel Management System — Prisma schema.
+//
+// This mirrors the original FastAPI/SQLAlchemy schema table-for-table
+// and column-for-column (snake_case names kept via @map/@@map), so the
+// existing PostgreSQL database shape does not change. Money is integer
+// rupees everywhere — no floats.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Hostel {
+  id                      Int      @id @default(autoincrement())
+  name                    String   @unique @db.VarChar(200)
+  slug                    String   @unique @db.VarChar(200)
+  address                 String?  @db.VarChar(500)
+  contactPhone            String?  @map("contact_phone") @db.VarChar(20)
+  description             String?
+  email                   String?  @db.VarChar(200)
+  whatsappNumber          String?  @map("whatsapp_number") @db.VarChar(20)
+  logoUrl                 String?  @map("logo_url") @db.VarChar(500)
+  facilities              String?
+  imageUrls               String?  @map("image_urls")
+  rentDurationDays        Int      @default(30) @map("rent_duration_days")
+  graceDays               Int      @default(3) @map("grace_days")
+  securityStandard        Int      @default(10000) @map("security_standard")
+  defaultMonthlyRent      Int      @default(8000) @map("default_monthly_rent")
+  noticePeriodDays        Int      @default(30) @map("notice_period_days")
+  defaultAcAmount         Int      @default(0) @map("default_ac_amount")
+  defaultCoolerAmount     Int      @default(0) @map("default_cooler_amount")
+  defaultGeyserAmount     Int      @default(0) @map("default_geyser_amount")
+  rulesText               String?  @map("rules_text")
+  admissionRequirements   String?  @map("admission_requirements")
+  paymentPolicy           String?  @map("payment_policy")
+  noticePolicy            String?  @map("notice_policy")
+  securityTerms           String?  @map("security_terms")
+  hostelTimings           String?  @map("hostel_timings")
+  checkoutRules           String?  @map("checkout_rules")
+  refundPolicy            String?  @map("refund_policy")
+  deductionPolicy         String?  @map("deduction_policy")
+  finalMonthPolicy        String?  @map("final_month_policy")
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  users            User[]
+  buildings        Building[]
+  residents        Resident[]
+  applications     Application[]
+  rentCycles       RentCycle[]
+  rentAdjustments  RentAdjustment[]
+  payments         Payment[]
+  paymentReversals PaymentReversal[]
+  paymentAccounts  HostelPaymentAccount[]
+  profileEdits     ProfileEditRequest[]
+  auditLogs        SettingAuditLog[]
+  transfers        ResidentTransfer[]
+
+  @@map("hostels")
+}
+
+model User {
+  id               Int      @id @default(autoincrement())
+  hostelId         Int      @map("hostel_id")
+  role             String   @default("resident") @db.VarChar(20)
+  fullName         String   @map("full_name") @db.VarChar(200)
+  phone            String   @unique @db.VarChar(20)
+  passwordHash     String   @map("password_hash") @db.VarChar(255)
+  refreshTokenHash String?  @map("refresh_token_hash") @db.VarChar(255)
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  hostel          Hostel              @relation(fields: [hostelId], references: [id])
+  resident        Resident?
+  adjustmentsMade RentAdjustment[]    @relation("AdjustmentCreatedBy")
+  paymentsReviewed Payment[]          @relation("PaymentReviewedBy")
+  paymentsReversed Payment[]          @relation("PaymentReversedBy")
+  reversalsMade   PaymentReversal[]   @relation("ReversalBy")
+  editsReviewed   ProfileEditRequest[] @relation("EditReviewedBy")
+  auditLogs       SettingAuditLog[]
+  transfersMade   ResidentTransfer[]
+
+  @@index([hostelId])
+  @@map("users")
+}
+
+model Building {
+  id        Int      @id @default(autoincrement())
+  hostelId  Int      @map("hostel_id")
+  name      String   @db.VarChar(200)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  hostel   Hostel    @relation(fields: [hostelId], references: [id])
+  portions Portion[]
+  rooms    Room[]
+
+  @@unique([hostelId, name], map: "uq_building_hostel_name")
+  @@index([hostelId])
+  @@map("buildings")
+}
+
+model Portion {
+  id         Int      @id @default(autoincrement())
+  buildingId Int      @map("building_id")
+  name       String   @db.VarChar(200)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  building Building @relation(fields: [buildingId], references: [id])
+  rooms    Room[]
+
+  @@unique([buildingId, name], map: "uq_portion_building_name")
+  @@index([buildingId])
+  @@map("portions")
+}
+
+model Room {
+  id         Int      @id @default(autoincrement())
+  buildingId Int      @map("building_id")
+  portionId  Int?     @map("portion_id")
+  roomNumber String   @map("room_number") @db.VarChar(50)
+  roomType   String   @map("room_type") @db.VarChar(20)
+  seatCount  Int?     @map("seat_count")
+  defaultRent Int?    @map("default_rent")
+  hasAc      Boolean  @default(false) @map("has_ac")
+  hasCooler  Boolean  @default(false) @map("has_cooler")
+  hasGeyser  Boolean  @default(false) @map("has_geyser")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  building Building @relation(fields: [buildingId], references: [id])
+  portion  Portion? @relation(fields: [portionId], references: [id])
+  seats    Seat[]
+
+  @@unique([buildingId, roomNumber], map: "uq_room_building_number")
+  @@index([buildingId])
+  @@index([portionId])
+  @@map("rooms")
+}
+
+model Seat {
+  id        Int      @id @default(autoincrement())
+  roomId    Int      @map("room_id")
+  seatLabel String   @map("seat_label") @db.VarChar(50)
+  status    String   @default("vacant") @db.VarChar(20)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  room     Room      @relation(fields: [roomId], references: [id])
+  resident Resident?
+
+  @@index([roomId])
+  @@map("seats")
+}
+
+model Resident {
+  id                   Int       @id @default(autoincrement())
+  userId               Int       @unique @map("user_id")
+  hostelId             Int       @map("hostel_id")
+  seatId               Int?      @unique @map("seat_id")
+  fatherName           String    @map("father_name") @db.VarChar(200)
+  guardianName         String?   @map("guardian_name") @db.VarChar(200)
+  guardianPhone        String    @map("guardian_phone") @db.VarChar(20)
+  cnicNumber           String    @unique @map("cnic_number") @db.VarChar(20)
+  photoUrl             String?   @map("photo_url") @db.VarChar(500)
+  cnicPhotoUrl         String?   @map("cnic_photo_url") @db.VarChar(500)
+  startDate            DateTime  @map("start_date") @db.Date
+  monthlyRent          Int       @map("monthly_rent")
+  securityPaid         Int       @default(0) @map("security_paid")
+  status               String    @default("active") @db.VarChar(20)
+  noticeDate           DateTime? @map("notice_date") @db.Date
+  expectedCheckoutDate DateTime? @map("expected_checkout_date") @db.Date
+  checkoutDate         DateTime? @map("checkout_date") @db.Date
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user        User                 @relation(fields: [userId], references: [id])
+  hostel      Hostel               @relation(fields: [hostelId], references: [id])
+  seat        Seat?                @relation(fields: [seatId], references: [id])
+  extras      ResidentExtraCharge[]
+  rentCycles  RentCycle[]
+  adjustments RentAdjustment[]
+  payments    Payment[]
+  profileEdits ProfileEditRequest[]
+  transfers   ResidentTransfer[]
+
+  @@index([hostelId])
+  @@map("residents")
+}
+
+model Application {
+  id                Int       @id @default(autoincrement())
+  hostelId          Int       @map("hostel_id")
+  inviteToken       String?   @map("invite_token") @db.VarChar(100)
+  fullName          String    @map("full_name") @db.VarChar(200)
+  fatherName        String    @map("father_name") @db.VarChar(200)
+  phone             String    @db.VarChar(20)
+  guardianPhone     String    @map("guardian_phone") @db.VarChar(20)
+  cnicNumber        String    @map("cnic_number") @db.VarChar(20)
+  passwordHash      String    @map("password_hash") @db.VarChar(255)
+  startDate         DateTime  @map("start_date") @db.Date
+  monthlyRent       Int       @map("monthly_rent")
+  securityPaid      Int       @default(0) @map("security_paid")
+  status            String    @default("pending") @db.VarChar(20)
+  rejectReason      String?   @map("reject_reason") @db.VarChar(500)
+  reviewedAt        DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  preferredRoomType String?   @map("preferred_room_type") @db.VarChar(20)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  hostel Hostel @relation(fields: [hostelId], references: [id])
+
+  @@index([hostelId])
+  @@index([phone])
+  @@index([cnicNumber])
+  @@index([inviteToken])
+  @@map("applications")
+}
+
+model RentCycle {
+  id           Int      @id @default(autoincrement())
+  residentId   Int      @map("resident_id")
+  hostelId     Int      @map("hostel_id")
+  startDate    DateTime @map("start_date") @db.Date
+  dueDate      DateTime @map("due_date") @db.Date
+  totalAmount  Int      @map("total_amount")
+  baseAmount   Int?     @map("base_amount")
+  extrasAmount Int?     @map("extras_amount")
+  paidAmount   Int      @default(0) @map("paid_amount")
+  status       String   @default("due") @db.VarChar(20)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  resident    Resident         @relation(fields: [residentId], references: [id])
+  hostel      Hostel           @relation(fields: [hostelId], references: [id])
+  payments    Payment[]
+  adjustments RentAdjustment[]
+
+  @@unique([residentId, startDate], map: "uq_rent_cycle_resident_start")
+  @@index([residentId])
+  @@index([hostelId])
+  @@map("rent_cycles")
+}
+
+model RentAdjustment {
+  id            Int      @id @default(autoincrement())
+  residentId    Int      @map("resident_id")
+  rentCycleId   Int?     @map("rent_cycle_id")
+  hostelId      Int      @map("hostel_id")
+  amount        Int
+  kind          String   @db.VarChar(20)
+  reason        String   @db.VarChar(500)
+  effectiveDate DateTime @map("effective_date") @db.Date
+  createdBy     Int?     @map("created_by")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  resident  Resident   @relation(fields: [residentId], references: [id])
+  rentCycle RentCycle? @relation(fields: [rentCycleId], references: [id])
+  hostel    Hostel     @relation(fields: [hostelId], references: [id])
+  creator   User?      @relation("AdjustmentCreatedBy", fields: [createdBy], references: [id])
+
+  @@index([residentId])
+  @@index([rentCycleId])
+  @@index([hostelId])
+  @@map("rent_adjustments")
+}
+
+model ResidentExtraCharge {
+  id            Int       @id @default(autoincrement())
+  residentId    Int       @map("resident_id")
+  name          String    @db.VarChar(100)
+  monthlyAmount Int       @map("monthly_amount")
+  isActive      Boolean   @default(true) @map("is_active")
+  startDate     DateTime? @map("start_date") @db.Date
+  endDate       DateTime? @map("end_date") @db.Date
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  resident Resident @relation(fields: [residentId], references: [id])
+
+  @@index([residentId])
+  @@map("resident_extra_charges")
+}
+
+model Payment {
+  id             Int       @id @default(autoincrement())
+  residentId     Int       @map("resident_id")
+  rentCycleId    Int?      @map("rent_cycle_id")
+  hostelId       Int       @map("hostel_id")
+  amount         Int
+  method         String    @db.VarChar(20)
+  screenshotUrl  String?   @map("screenshot_url") @db.VarChar(500)
+  screenshotPath String?   @map("screenshot_path") @db.VarChar(500)
+  paymentDate    DateTime? @map("payment_date") @db.Date
+  status         String    @default("pending") @db.VarChar(20)
+  rejectReason   String?   @map("reject_reason") @db.VarChar(500)
+  reviewedBy     Int?      @map("reviewed_by")
+  reviewedAt     DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  reference      String?   @db.VarChar(30)
+  source         String?   @db.VarChar(20)
+  transactionRef String?   @map("transaction_ref") @db.VarChar(100)
+  methodDetail   String?   @map("method_detail") @db.VarChar(100)
+  remarks        String?   @db.VarChar(500)
+  balanceAfter   Int?      @map("balance_after")
+  reversedBy     Int?      @map("reversed_by")
+  reversedAt     DateTime? @map("reversed_at") @db.Timestamptz(6)
+  reversalReason String?   @map("reversal_reason") @db.VarChar(500)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  resident  Resident         @relation(fields: [residentId], references: [id])
+  rentCycle RentCycle?       @relation(fields: [rentCycleId], references: [id])
+  hostel    Hostel           @relation(fields: [hostelId], references: [id])
+  reviewer  User?            @relation("PaymentReviewedBy", fields: [reviewedBy], references: [id])
+  reverser  User?            @relation("PaymentReversedBy", fields: [reversedBy], references: [id])
+  reversal  PaymentReversal?
+
+  @@index([residentId])
+  @@index([rentCycleId])
+  @@index([hostelId])
+  @@index([reference])
+  @@map("payments")
+}
+
+model PaymentReversal {
+  id         Int      @id @default(autoincrement())
+  paymentId  Int      @unique @map("payment_id")
+  hostelId   Int      @map("hostel_id")
+  amount     Int
+  reason     String   @db.VarChar(500)
+  reversedBy Int?     @map("reversed_by")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  payment  Payment @relation(fields: [paymentId], references: [id])
+  hostel   Hostel  @relation(fields: [hostelId], references: [id])
+  reverser User?   @relation("ReversalBy", fields: [reversedBy], references: [id])
+
+  @@index([hostelId])
+  @@map("payment_reversals")
+}
+
+model HostelPaymentAccount {
+  id            Int      @id @default(autoincrement())
+  hostelId      Int      @map("hostel_id")
+  method        String   @db.VarChar(20)
+  accountTitle  String?  @map("account_title") @db.VarChar(200)
+  providerName  String?  @map("provider_name") @db.VarChar(200)
+  accountNumber String?  @map("account_number") @db.VarChar(100)
+  walletNumber  String?  @map("wallet_number") @db.VarChar(20)
+  instructions  String?
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  hostel Hostel @relation(fields: [hostelId], references: [id])
+
+  @@unique([hostelId, method], map: "uq_payment_account_hostel_method")
+  @@index([hostelId])
+  @@map("hostel_payment_accounts")
+}
+
+model ProfileEditRequest {
+  id               Int       @id @default(autoincrement())
+  residentId       Int       @map("resident_id")
+  hostelId         Int       @map("hostel_id")
+  requestedChanges String    @default("{}") @map("requested_changes")
+  status           String    @default("pending") @db.VarChar(20)
+  reason           String?   @db.VarChar(500)
+  requestReason    String?   @map("request_reason") @db.VarChar(500)
+  reviewedBy       Int?      @map("reviewed_by")
+  reviewedAt       DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  resident Resident @relation(fields: [residentId], references: [id])
+  hostel   Hostel   @relation(fields: [hostelId], references: [id])
+  reviewer User?    @relation("EditReviewedBy", fields: [reviewedBy], references: [id])
+
+  @@index([residentId])
+  @@index([hostelId])
+  @@map("profile_edit_requests")
+}
+
+model SettingAuditLog {
+  id        Int      @id @default(autoincrement())
+  hostelId  Int      @map("hostel_id")
+  adminId   Int?     @map("admin_id")
+  section   String   @db.VarChar(50)
+  field     String   @db.VarChar(100)
+  oldValue  String?  @map("old_value")
+  newValue  String?  @map("new_value")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  hostel Hostel @relation(fields: [hostelId], references: [id])
+  admin  User?  @relation(fields: [adminId], references: [id])
+
+  @@index([hostelId])
+  @@map("setting_audit_logs")
+}
+
+model ResidentTransfer {
+  id               Int      @id @default(autoincrement())
+  residentId       Int      @map("resident_id")
+  hostelId         Int      @map("hostel_id")
+  fromBuildingName String?  @map("from_building_name") @db.VarChar(200)
+  fromRoomNumber   String?  @map("from_room_number") @db.VarChar(50)
+  fromSeatLabel    String?  @map("from_seat_label") @db.VarChar(20)
+  toBuildingName   String?  @map("to_building_name") @db.VarChar(200)
+  toRoomNumber     String?  @map("to_room_number") @db.VarChar(50)
+  toSeatLabel      String?  @map("to_seat_label") @db.VarChar(20)
+  transferredBy    Int?     @map("transferred_by")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  resident    Resident @relation(fields: [residentId], references: [id])
+  hostel      Hostel   @relation(fields: [hostelId], references: [id])
+  transferred User?    @relation(fields: [transferredBy], references: [id])
+
+  @@index([residentId])
+  @@index([hostelId])
+  @@map("resident_transfers")
+}

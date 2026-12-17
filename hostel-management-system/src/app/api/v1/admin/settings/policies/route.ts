@@ -1,0 +1,17 @@
+import { handle, ok, parseBody, ApiError } from "@/server/envelope";
+import { requireAdmin } from "@/server/auth";
+import * as settingsService from "@/server/services/admin/settingsService";
+
+export const PUT = handle(async (req) => {
+  const user = await requireAdmin(req);
+  const payload = await parseBody(req, settingsService.policiesSchema);
+  try {
+    const data = await settingsService.updatePolicies(user.hostelId, user, payload);
+    return ok(data, "Policies saved");
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      throw new ApiError(404, "Hostel not found");
+    }
+    throw err;
+  }
+});
