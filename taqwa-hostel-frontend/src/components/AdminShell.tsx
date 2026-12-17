@@ -90,8 +90,17 @@ export function AdminShell({ children }: { children: ReactNode }) {
     { label: "Preferences", items: [item("/admin/edits"), item("/admin/settings")] },
   ];
 
+  const subtitle = pathname === "/admin/payments" ? "Manage and track resident payments" : undefined;
+
   return (
-    <ShellLayout title={title} groups={groups} name={name} roleLabel={t.admin} isAdmin>
+    <ShellLayout
+      title={title}
+      subtitle={subtitle}
+      groups={groups}
+      name={name}
+      roleLabel={t.admin}
+      isAdmin
+    >
       {children}
     </ShellLayout>
   );

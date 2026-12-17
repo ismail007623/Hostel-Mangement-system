@@ -11,7 +11,7 @@ from app.core.logging_config import get_logger
 from app.core.security import JWTBearer
 from app.models.user import User
 from app.schemas.admin.extra_charge import ExtraChargeCreate, ExtraChargeUpdate
-from app.schemas.admin.resident import ResidentCreate, ResidentTransfer
+from app.schemas.admin.resident import ResidentCreate, ResidentTransfer, ResidentUpdate
 from app.services.admin import extra_charge_service, resident_service
 from pydantic import BaseModel
 
@@ -129,6 +129,53 @@ async def get_resident(request: Request, resident_id: int, current_user: User = 
     except Exception as e:
         logger.error(f"Failed to fetch resident: {e}", exc_info=True)
         return _fail("Failed to fetch resident")
+
+
+@router.put("/{resident_id}", dependencies=[Depends(JWTBearer())])
+async def update_resident(
+    request: Request,
+    resident_id: int,
+    payload: ResidentUpdate,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update a resident's profile, rent, and optionally seat or password."""
+    try:
+        logger.info("Entering into update resident API")
+        data = await resident_service.update_resident(
+            db, current_user.hostel_id, resident_id, payload, admin_id=current_user.id
+        )
+        logger.info("Task completed in update resident API")
+        return _ok("Resident updated successfully", data)
+    except LookupError:
+        return _fail("Resident not found", status.HTTP_404_NOT_FOUND)
+    except ValueError as e:
+        return _fail(str(e), status.HTTP_400_BAD_REQUEST)
+    except Exception as e:
+        logger.error(f"Failed to update resident: {e}", exc_info=True)
+        return _fail("Failed to update resident")
+
+
+@router.delete("/{resident_id}", dependencies=[Depends(JWTBearer())])
+async def delete_resident(
+    request: Request,
+    resident_id: int,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Check out a resident: free the seat and deactivate login. History is kept."""
+    try:
+        logger.info("Entering into delete resident API")
+        data = await resident_service.delete_resident(db, current_user.hostel_id, resident_id)
+        logger.info("Task completed in delete resident API")
+        return _ok("Resident checked out successfully", data)
+    except LookupError:
+        return _fail("Resident not found", status.HTTP_404_NOT_FOUND)
+    except ValueError as e:
+        return _fail(str(e), status.HTTP_400_BAD_REQUEST)
+    except Exception as e:
+        logger.error(f"Failed to delete resident: {e}", exc_info=True)
+        return _fail("Failed to delete resident")
 
 
 @router.get("/{resident_id}/extras", dependencies=[Depends(JWTBearer())])

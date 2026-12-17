@@ -22,11 +22,11 @@ import {
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
-  type SelectHTMLAttributes,
 } from "react";
 import {
   AlertCircle,
   ArrowUpRight,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -38,6 +38,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
+import type { ChangeEvent } from "react";
 
 /* ------------------------------------------------------------------ */
 /* Card                                                                */
@@ -143,7 +144,7 @@ export function ErrorBox({ message }: { message: string }) {
 /* ------------------------------------------------------------------ */
 
 export const inputCls =
-  "h-11 w-full rounded-lg border border-line bg-white px-3 text-[15px] text-ink outline-none placeholder:text-muted/70 focus:border-brand focus:ring-2 focus:ring-brand-50 disabled:bg-slate-50 disabled:text-muted";
+  "h-11 w-full rounded-lg border border-line bg-white px-3 text-[15px] text-ink outline-none placeholder:text-muted/70 focus:border-brand focus:ring-0 disabled:bg-slate-50 disabled:text-muted [&:is(textarea)]:h-auto [&:is(textarea)]:min-h-[6rem] [&:is(textarea)]:py-2.5";
 
 export function Field({
   label,
@@ -160,11 +161,9 @@ export function Field({
     <label className="block">
       <span className="mb-1 block text-sm font-semibold text-ink">{label}</span>
       {children}
-      {error ? (
-        <span className="mt-1 block text-xs font-medium text-danger">{error}</span>
-      ) : hint ? (
-        <span className="mt-1 block text-xs text-muted">{hint}</span>
-      ) : null}
+      <span className={`mt-1 block min-h-4 text-xs ${error ? "font-medium text-danger" : "text-muted"}`}>
+        {error ?? hint ?? "\u00A0"}
+      </span>
     </label>
   );
 }
@@ -233,14 +232,21 @@ export function IconButton({
   label,
   icon: Icon,
   className = "",
+  size = "md",
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; icon: LucideIcon }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  label: string;
+  icon: LucideIcon;
+  size?: "md" | "sm";
+}) {
   return (
     <button
       type="button"
       title={label}
       aria-label={label}
-      className={`inline-flex h-10 w-10 items-center justify-center rounded-btn border border-line bg-white text-ink hover:bg-page disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+      className={`inline-flex items-center justify-center rounded-btn border border-line bg-white text-ink hover:bg-page disabled:cursor-not-allowed disabled:opacity-50 ${
+        size === "sm" ? "h-9 w-9" : "h-11 w-11"
+      } ${className}`}
       {...rest}
     >
       <Icon className="h-4 w-4" aria-hidden />
@@ -308,68 +314,205 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         id={inputId}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${inputId}-error` : helperText ? `${inputId}-hint` : undefined}
-        className={`${inputCls} ${error ? "border-danger focus:border-danger focus:ring-red-100" : ""} ${className}`}
+        className={`${inputCls} ${error ? "border-danger focus:border-danger" : ""} ${className}`}
         {...rest}
       />
-      {error ? (
-        <span id={`${inputId}-error`} className="mt-1 block text-xs font-medium text-danger">
-          {error}
-        </span>
-      ) : helperText ? (
-        <span id={`${inputId}-hint`} className="mt-1 block text-xs text-muted">
-          {helperText}
-        </span>
-      ) : null}
+      <span
+        id={error ? `${inputId}-error` : helperText ? `${inputId}-hint` : undefined}
+        className={`mt-1 block min-h-4 text-xs ${error ? "font-medium text-danger" : "text-muted"}`}
+      >
+        {error ?? helperText ?? "\u00A0"}
+      </span>
     </span>
   );
 });
 
-export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+export interface SelectProps {
   label?: string;
   error?: string;
   helperText?: string;
-  options?: { value: string; label: string }[];
+  options?: SelectOption[];
+  value?: string | number | readonly string[];
+  onChange?: (e: ChangeEvent<HTMLSelectElement> | { target: { value: string } }) => void;
+  disabled?: boolean;
+  required?: boolean;
+  className?: string;
+  id?: string;
+  name?: string;
+  "aria-label"?: string;
 }
 
-export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { label, error, helperText, id, options, children, className = "", ...rest },
-  ref
-) {
+/** Custom SaaS-style select — brand green active state, no native blue highlight. */
+export function Select({
+  label,
+  error,
+  helperText,
+  id,
+  options = [],
+  className = "",
+  value,
+  onChange,
+  disabled = false,
+  required = false,
+  name,
+  "aria-label": ariaLabel,
+}: SelectProps) {
+  const [open, setOpen] = useState(false);
+  const [dropUp, setDropUp] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
   const autoId = useId();
   const inputId = id ?? autoId;
+  const listId = `${inputId}-listbox`;
+  const current = value === undefined || value === null ? "" : String(value);
+  const selected = options.find((o) => o.value === current) ?? options[0];
+  const triggerLabel = ariaLabel ?? label ?? "Select";
+
+  useEffect(() => {
+    if (!open) return;
+    const root = rootRef.current;
+    if (root) {
+      const rect = root.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      setDropUp(spaceBelow < 240 && rect.top > spaceBelow);
+    }
+    const onDocClick = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const items = Array.from(
+          rootRef.current?.querySelectorAll<HTMLElement>("[data-select-option]:not(:disabled)") ?? [],
+        );
+        if (!items.length) return;
+        const idx = items.indexOf(document.activeElement as HTMLElement);
+        const next =
+          e.key === "ArrowDown"
+            ? (idx + 1 + items.length) % items.length
+            : (idx - 1 + items.length) % items.length;
+        items[next].focus();
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  function pick(next: string) {
+    onChange?.({ target: { value: next } });
+    setOpen(false);
+  }
+
   return (
-    <span className="block">
+    <div ref={rootRef} className={`relative block min-w-0 w-full ${className}`}>
       {label ? (
         <label htmlFor={inputId} className="mb-1 block text-sm font-semibold text-ink">
           {label}
+          {required ? <span className="text-danger"> *</span> : null}
         </label>
       ) : null}
-      <span className="relative block">
-        <select
-          ref={ref}
-          id={inputId}
-          aria-invalid={error ? true : undefined}
-          className={`${inputCls} appearance-none pr-10 ${error ? "border-danger focus:border-danger focus:ring-red-100" : ""} ${className}`}
-          {...rest}
+
+      {/* Keep a native select for form semantics / required validation */}
+      <select
+        id={inputId}
+        name={name}
+        value={current}
+        required={required}
+        disabled={disabled}
+        tabIndex={-1}
+        aria-hidden
+        className="pointer-events-none absolute h-0 w-0 opacity-0"
+        onChange={(e) => onChange?.(e)}
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+
+      <button
+        type="button"
+        id={`${inputId}-trigger`}
+        disabled={disabled}
+        aria-label={triggerLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-invalid={error ? true : undefined}
+        onClick={() => {
+          if (!disabled) setOpen((v) => !v);
+        }}
+        className={`flex h-11 w-full items-center justify-between gap-2 rounded-card border bg-white px-3 text-left text-[15px] font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-muted ${
+          error
+            ? "border-danger text-ink"
+            : open
+              ? "border-brand/50 text-ink shadow-card"
+              : "border-line text-ink hover:border-brand/40"
+        }`}
+      >
+        <span className="min-w-0 truncate">{selected?.label ?? "Select…"}</span>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-brand transition-transform duration-200 ${open ? "rotate-180" : ""} ${
+            disabled ? "text-muted" : ""
+          }`}
+          aria-hidden
+        />
+      </button>
+
+      <div
+        className={`absolute left-0 right-0 z-[70] transition-all duration-150 ${
+          dropUp ? "bottom-full mb-1.5 origin-bottom" : "top-full mt-1.5 origin-top"
+        } ${
+          open
+            ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
+            : `pointer-events-none scale-[0.98] opacity-0 ${dropUp ? "translate-y-1" : "-translate-y-1"}`
+        }`}
+      >
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label={triggerLabel}
+          className="max-h-60 overflow-y-auto overflow-x-hidden rounded-card border border-line bg-white py-1.5 shadow-card"
         >
-          {options
-            ? options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))
-            : children}
-        </select>
-        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+          {options.map((opt) => {
+            const isSelected = opt.value === current;
+            return (
+              <li key={opt.value === "" ? "__empty" : opt.value} role="presentation">
+                <button
+                  type="button"
+                  role="option"
+                  data-select-option
+                  aria-selected={isSelected}
+                  onClick={() => pick(opt.value)}
+                  className={`flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand/20 ${
+                    isSelected ? "bg-active text-brand" : "text-ink hover:bg-page"
+                  }`}
+                >
+                  <span className="min-w-0 truncate">{opt.label}</span>
+                  {isSelected ? <Check className="h-4 w-4 shrink-0 text-brand" aria-hidden /> : null}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      <span className={`mt-1 block min-h-4 text-xs ${error ? "font-medium text-danger" : "text-muted"}`}>
+        {error ?? helperText ?? "\u00A0"}
       </span>
-      {error ? (
-        <span className="mt-1 block text-xs font-medium text-danger">{error}</span>
-      ) : helperText ? (
-        <span className="mt-1 block text-xs text-muted">{helperText}</span>
-      ) : null}
-    </span>
+    </div>
   );
-});
+}
 
 /* ------------------------------------------------------------------ */
 /* Modal — radius 16px, fixed header + optional footer, Escape /      */
@@ -381,27 +524,36 @@ export function Modal({
   onClose,
   children,
   footer,
+  footerClassName = "",
+  headerActions,
   size = "md",
+  variant = "dialog",
+  closeAffordance = "close",
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  footerClassName?: string;
+  /** Optional trailing header slot (e.g. overflow menu). Shown opposite the close/back control. */
+  headerActions?: ReactNode;
   size?: "md" | "lg";
+  /** dialog = centered on sm+; sheet = bottom sheet on mobile; full = near full-screen on mobile */
+  variant?: "dialog" | "sheet" | "full";
+  /** back = chevron + Back label (detail screens); close = X */
+  closeAffordance?: "close" | "back";
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
-  // onClose is a new function on every parent render, so the effect below
-  // must not depend on it: autofocus runs once on mount only, and Escape
-  // calls the latest onClose through this ref. Depending on onClose
-  // re-ran the effect on every keystroke and yanked focus back to the
-  // first field (e.g. typing rent jumped back to room number).
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const closeLabel = closeAffordance === "back" ? "Back" : "Close";
 
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
-    const first = panel?.querySelector<HTMLElement>("input, select, textarea, button:not([aria-label='Close'])");
+    const first = panel?.querySelector<HTMLElement>(
+      "input, select, textarea, button:not([data-modal-dismiss])",
+    );
     (first ?? panel)?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onCloseRef.current();
@@ -417,9 +569,19 @@ export function Modal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const fullMobile = variant === "full";
+  const sheetMobile = variant === "sheet";
+  const centered = variant === "dialog";
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
+      className={`fixed inset-0 z-[55] flex justify-center bg-black/50 ${
+        fullMobile
+          ? "items-stretch p-0 sm:items-center sm:p-4"
+          : sheetMobile
+            ? "items-end p-0 sm:items-center sm:p-4"
+            : "items-center p-4"
+      }`}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -428,18 +590,55 @@ export function Modal({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`flex max-h-[90vh] w-full flex-col overflow-hidden rounded-modal bg-white shadow-modal ${
-          size === "lg" ? "max-w-2xl" : "max-w-lg"
+        className={`flex w-full flex-col overflow-hidden bg-white shadow-modal outline-none focus:outline-none focus-visible:outline-none ${
+          fullMobile
+            ? "h-[100dvh] max-h-[100dvh] rounded-none sm:h-auto sm:max-h-[90vh] sm:rounded-modal"
+            : sheetMobile
+              ? "max-h-[92dvh] rounded-t-2xl sm:max-h-[90vh] sm:rounded-modal"
+              : "max-h-[min(90dvh,90vh)] rounded-modal"
+        } ${size === "lg" ? "sm:max-w-2xl" : "sm:max-w-lg"} ${centered ? "max-w-lg" : ""} pb-[env(safe-area-inset-bottom)] ${
+          fullMobile ? "pt-[env(safe-area-inset-top)]" : ""
         }`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-5 py-4">
-          <h3 className="text-lg font-semibold text-ink">{title}</h3>
-          <IconButton label="Close" icon={X} onClick={onClose} aria-label="Close" />
+        <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5 sm:px-5 sm:py-3.5">
+          {closeAffordance === "back" ? (
+            <button
+              type="button"
+              data-modal-dismiss
+              aria-label={closeLabel}
+              onClick={onClose}
+              className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-0.5 rounded-btn text-ink hover:bg-page sm:h-9 sm:min-w-9"
+            >
+              <ChevronLeft className="h-5 w-5" aria-hidden />
+              <span className="sr-only sm:not-sr-only sm:pr-1 sm:text-sm sm:font-semibold">Back</span>
+            </button>
+          ) : null}
+          <h3 className="min-w-0 flex-1 break-words text-center text-base font-semibold text-ink sm:text-start sm:text-lg">
+            {title}
+          </h3>
+          {headerActions ? <div className="flex shrink-0 items-center gap-1">{headerActions}</div> : null}
+          {closeAffordance === "close" ? (
+            <IconButton
+              label={closeLabel}
+              icon={X}
+              data-modal-dismiss
+              onClick={onClose}
+              aria-label={closeLabel}
+              className="h-11 w-11 shrink-0 sm:h-9 sm:w-9"
+            />
+          ) : null}
+          {closeAffordance === "back" && !headerActions ? <span className="inline-block w-11 shrink-0 sm:hidden" aria-hidden /> : null}
         </div>
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-5">{children}</div>
         {footer ? (
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-4">{footer}</div>
+          <div
+            className={`shrink-0 border-t border-line px-3 py-3 sm:px-5 sm:py-4 ${
+              footerClassName || "flex flex-wrap items-center justify-end gap-2"
+            }`}
+          >
+            {footer}
+          </div>
         ) : null}
       </div>
     </div>
@@ -474,12 +673,13 @@ export function ConfirmDialog({
     <Modal
       title={title}
       onClose={onCancel}
+      variant="dialog"
       footer={
         <>
-          <Button variant="secondary" onClick={onCancel} disabled={loading}>
+          <Button variant="secondary" className="min-h-11 min-w-[5.5rem]" onClick={onCancel} disabled={loading}>
             {cancelLabel}
           </Button>
-          <Button variant="destructive" onClick={onConfirm} loading={loading}>
+          <Button variant="destructive" className="min-h-11 min-w-[5.5rem]" onClick={onConfirm} loading={loading}>
             {confirmLabel}
           </Button>
         </>
@@ -600,11 +800,11 @@ export function Pagination({
   total?: number;
   onPage: (page: number) => void;
 }) {
-  if (pages <= 1 && total === undefined) return null;
+  if (pages <= 1) return null;
   const start = Math.max(1, Math.min(page - 2, Math.max(1, pages - 4)));
   const numbers = Array.from({ length: Math.min(5, pages) }, (_, i) => start + i).filter((n) => n <= pages);
   const btn =
-    "inline-flex h-10 min-w-10 items-center justify-center rounded-btn border border-line bg-white px-3 text-sm font-semibold text-ink hover:bg-page disabled:cursor-not-allowed disabled:opacity-50";
+    "inline-flex h-11 min-w-11 items-center justify-center rounded-btn border border-line bg-white px-3 text-sm font-semibold text-ink hover:bg-page disabled:cursor-not-allowed disabled:opacity-50 sm:h-10 sm:min-w-10";
   return (
     <nav aria-label="Pagination" className="flex flex-wrap items-center gap-2">
       <button type="button" className={btn} disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page">
@@ -642,20 +842,32 @@ export function EmptyState({
   title,
   description,
   action,
+  compact = false,
 }: {
   icon: LucideIcon;
   title: string;
   description?: string;
   action?: ReactNode;
+  compact?: boolean;
 }) {
   return (
-    <div className="flex flex-col items-center rounded-card border border-line bg-white px-5 py-10 text-center">
-      <span className="flex h-12 w-12 items-center justify-center rounded-card bg-active text-brand">
-        <Icon className="h-6 w-6" aria-hidden />
+    <div
+      className={`flex flex-col items-center rounded-card border border-line bg-white text-center ${
+        compact ? "px-4 py-6" : "px-5 py-10"
+      }`}
+    >
+      <span
+        className={`flex items-center justify-center rounded-card bg-active text-brand ${
+          compact ? "h-10 w-10" : "h-12 w-12"
+        }`}
+      >
+        <Icon className={compact ? "h-5 w-5" : "h-6 w-6"} aria-hidden />
       </span>
-      <h3 className="mt-3 text-base font-semibold text-ink">{title}</h3>
-      {description ? <p className="mt-1 max-w-sm text-sm text-muted">{description}</p> : null}
-      {action ? <div className="mt-4">{action}</div> : null}
+      <h3 className={`font-semibold text-ink ${compact ? "mt-2.5 text-sm" : "mt-3 text-base"}`}>{title}</h3>
+      {description ? (
+        <p className={`mt-1 max-w-sm text-muted ${compact ? "text-xs" : "text-sm"}`}>{description}</p>
+      ) : null}
+      {action ? <div className={compact ? "mt-3" : "mt-4"}>{action}</div> : null}
     </div>
   );
 }
@@ -714,7 +926,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div aria-live="polite" className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-full max-w-sm flex-col gap-2 px-4 sm:px-0">
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed bottom-[calc(3.5rem+var(--safe-bottom,0px)+0.75rem)] right-4 z-[60] flex w-full max-w-sm flex-col gap-2 px-4 md:bottom-4 md:px-0"
+      >
         {toasts.map((t) => (
           <div
             key={t.id}
@@ -855,6 +1070,10 @@ export function MetricCard({
   onClick,
   extra,
   sparkline,
+  compact = false,
+  /** `stack` = taller vertical KPI (dashboard). `inline` = icon beside value (rooms/apps). */
+  compactLayout = "inline",
+  hideArrow = false,
 }: {
   icon: LucideIcon;
   label: string;
@@ -870,11 +1089,20 @@ export function MetricCard({
   /** Real historical values for the top-right sparkline. Omit when
       no history exists — no trend is shown rather than a made-up one. */
   sparkline?: number[];
+  /** Tighter padding and value size for dense KPI rows. */
+  compact?: boolean;
+  compactLayout?: "inline" | "stack";
+  /** Hide the clickable arrow affordance (e.g. filter KPIs). */
+  hideArrow?: boolean;
 }) {
   const clickable = Boolean(href) || Boolean(onClick);
+  const stackedCompact = compact && compactLayout === "stack";
+  const inlineCompact = compact && compactLayout !== "stack";
   return (
     <Card
-      className={`relative flex h-full flex-col p-4 ${
+      className={`relative flex h-full flex-col ${
+        stackedCompact ? "min-h-0 p-3 sm:p-3.5" : inlineCompact ? "min-h-0 p-3 sm:p-3.5" : "p-4"
+      } ${
         clickable
           ? "group transition-all duration-150 hover:-translate-y-0.5 hover:border-brand/50 hover:bg-active/50 hover:shadow-[0_14px_30px_-14px_rgba(16,61,48,0.35)] motion-reduce:transform-none motion-reduce:transition-none"
           : ""
@@ -895,26 +1123,61 @@ export function MetricCard({
           className="absolute inset-0 z-10 rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
         />
       ) : null}
-      <div className="flex h-full flex-col">
-        <div className="flex items-start justify-between gap-2">
+      {inlineCompact ? (
+        <div className="relative z-0 flex items-center gap-3">
           <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${METRIC_TONE_ICON[tone]}`}>
-            <Icon className="h-[18px] w-[18px]" aria-hidden />
+            <Icon className="h-4 w-4" aria-hidden />
           </span>
-          <span className="flex shrink-0 items-center gap-1.5">
-            {sparkline ? <Sparkline values={sparkline} label={`${label} trend`} /> : null}
-            {tooltip ? (
-              <span className="relative z-20">
-                <InfoTooltip text={tooltip} label={`About ${label}`} />
-              </span>
-            ) : null}
-            {clickable ? <ArrowUpRight className="h-4 w-4 text-muted" aria-hidden /> : null}
-          </span>
+          <div className="min-w-0 flex-1">
+            <p
+              className={`break-words text-lg font-semibold leading-snug tracking-tight tabular-nums sm:text-[22px] sm:leading-none ${METRIC_TONE_VALUE[tone]}`}
+            >
+              {value}
+            </p>
+            <p className="mt-1 break-words text-[13px] font-semibold leading-snug text-ink">{label}</p>
+            {sub ? <p className="mt-0.5 break-words text-xs text-muted">{sub}</p> : null}
+          </div>
+          {tooltip ? (
+            <span className="relative z-20 shrink-0">
+              <InfoTooltip text={tooltip} label={`About ${label}`} />
+            </span>
+          ) : null}
         </div>
-        <p className={`mt-3 text-[28px] font-semibold leading-none tracking-tight ${METRIC_TONE_VALUE[tone]}`}>{value}</p>
-        <p className="mt-1.5 text-sm font-semibold text-ink">{label}</p>
-        {sub ? <p className="mt-0.5 text-xs text-muted">{sub}</p> : null}
-        {extra ? <div className="mt-3">{extra}</div> : null}
-      </div>
+      ) : (
+        <div className="flex h-full flex-col">
+          <div className="flex items-start justify-between gap-2">
+            <span
+              className={`flex shrink-0 items-center justify-center rounded-lg ${
+                stackedCompact ? "h-8 w-8" : "h-9 w-9"
+              } ${METRIC_TONE_ICON[tone]}`}
+            >
+              <Icon className={stackedCompact ? "h-4 w-4" : "h-[18px] w-[18px]"} aria-hidden />
+            </span>
+            <span className="flex shrink-0 items-center gap-1.5">
+              {sparkline ? <Sparkline values={sparkline} label={`${label} trend`} /> : null}
+              {tooltip ? (
+                <span className="relative z-20">
+                  <InfoTooltip text={tooltip} label={`About ${label}`} />
+                </span>
+              ) : null}
+              {clickable && !hideArrow ? <ArrowUpRight className="h-4 w-4 text-muted" aria-hidden /> : null}
+            </span>
+          </div>
+          <p
+            className={`break-words font-semibold leading-snug tracking-tight ${
+              stackedCompact ? "mt-2 text-xl sm:text-2xl sm:leading-none" : "mt-3 text-[28px] leading-none"
+            } ${METRIC_TONE_VALUE[tone]}`}
+          >
+            {value}
+          </p>
+          <p className={`mt-1.5 break-words font-semibold text-ink ${stackedCompact ? "text-[13px]" : "text-sm"}`}>
+            {label}
+          </p>
+          {sub ? <p className="mt-0.5 break-words text-xs text-muted">{sub}</p> : null}
+          {extra ? <div className={stackedCompact ? "mt-2" : "mt-3"}>{extra}</div> : null}
+        </div>
+      )}
+      {inlineCompact && extra ? <div className="mt-2">{extra}</div> : null}
     </Card>
   );
 }
@@ -1004,10 +1267,11 @@ export function Toolbar({ children, className = "" }: { children: ReactNode; cla
 export function SearchInput({
   label = "Search",
   className = "",
+  wrapperClassName = "w-full max-w-sm",
   ...rest
-}: InputHTMLAttributes<HTMLInputElement> & { label?: string }) {
+}: InputHTMLAttributes<HTMLInputElement> & { label?: string; wrapperClassName?: string }) {
   return (
-    <span className="relative block w-full max-w-sm">
+    <span className={`relative block ${wrapperClassName}`}>
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
       <input type="search" aria-label={label} placeholder={label} className={`${inputCls} pl-9 ${className}`} {...rest} />
     </span>

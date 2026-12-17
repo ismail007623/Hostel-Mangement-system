@@ -683,59 +683,14 @@ async def list_seats(db: AsyncSession, hostel_id: int, room_id: int) -> list[dic
 
 
 async def get_dashboard(db: AsyncSession, hostel_id: int) -> dict:
-    """Return dashboard counts for the admin's hostel."""
-    try:
-        logger.info("Fetching dashboard counts from DB")
-        result = await db.execute(
-            select(func.count()).select_from(Resident).where(
-                Resident.hostel_id == hostel_id, Resident.status == "active"
-            )
-        )
-        total_residents = result.scalar() or 0
-        result = await db.execute(
-            select(func.count()).select_from(Building).where(Building.hostel_id == hostel_id)
-        )
-        total_buildings = result.scalar() or 0
-        result = await db.execute(select(Building.id).where(Building.hostel_id == hostel_id))
-        building_ids = list(result.scalars().all())
-        if building_ids:
-            result = await db.execute(
-                select(func.count()).select_from(Room).where(Room.building_id.in_(building_ids))
-            )
-            total_rooms = result.scalar() or 0
-            result = await db.execute(select(Room.id).where(Room.building_id.in_(building_ids)))
-            room_ids = list(result.scalars().all())
-        else:
-            total_rooms = 0
-            room_ids = []
-        if room_ids:
-            result = await db.execute(select(Seat).where(Seat.room_id.in_(room_ids)))
-            seats = result.scalars().all()
-        else:
-            seats = []
-        total_seats = len(seats)
-        vacant = sum(1 for s in seats if s.status == SeatStatus.VACANT.value)
-        occupied = sum(1 for s in seats if s.status == SeatStatus.OCCUPIED.value)
-        # Rent counts (Phase 2) — imported here to avoid a module cycle.
-        from app.services.admin.payment_service import get_rent_counts
+    """Return dashboard counts for the admin's hostel.
 
-        rent_counts = await get_rent_counts(db, hostel_id)
-        logger.info("Dashboard counts fetched successfully.")
-        return {
-            "total_residents": total_residents,
-            "total_seats": total_seats,
-            "vacant_seats": vacant,
-            "occupied_seats": occupied,
-            "total_buildings": total_buildings,
-            "total_rooms": total_rooms,
-            "paid_this_month": rent_counts["paid_this_month"],
-            "paid_amount_this_month": rent_counts["paid_amount_this_month"],
-            "due_count": rent_counts["due_count"],
-            "overdue_count": rent_counts["overdue_count"],
-        }
-    except Exception as e:
-        logger.error(f"Database error while fetching dashboard: {e}")
-        raise Exception(f"Database error while fetching dashboard: {e}")
+    Delegates to dashboard_service so occupancy, finance, and attention
+    KPIs stay in one place.
+    """
+    from app.services.admin.dashboard_service import get_dashboard as _get_dashboard
+
+    return await _get_dashboard(db, hostel_id)
 
 
 async def list_room_residents(db: AsyncSession, hostel_id: int, room_id: int) -> list[dict]:

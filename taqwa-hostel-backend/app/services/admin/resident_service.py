@@ -18,7 +18,7 @@ from app.models.resident import Application, ApplicationStatus, Resident
 from app.models.room import Room, Seat, SeatStatus
 from app.models.transfer import ResidentTransfer
 from app.models.user import User, UserRole
-from app.schemas.admin.resident import ResidentCreate
+from app.schemas.admin.resident import ResidentCreate, ResidentUpdate
 from app.schemas.public.apply import InviteCreate, OnboardingRequest
 from app.services.resident import rent_service
 from app.utils.date_utils import next_due_date
@@ -102,6 +102,7 @@ async def _person_card(db: AsyncSession, hostel_id: int, resident: Resident) -> 
             "monthly_total": resident.monthly_rent + extras_total,
             "security_paid": resident.security_paid,
             "status": resident.status,
+            "seat_id": resident.seat_id,
             "building_name": building.name if building else None,
             "portion_name": portion_name,
             "room_number": room.room_number if room else None,
@@ -435,6 +436,150 @@ async def get_resident(db: AsyncSession, hostel_id: int, resident_id: int) -> di
     except Exception as e:
         logger.error(f"Database error while fetching resident: {e}")
         raise Exception(f"Database error while fetching resident: {e}")
+
+
+async def update_resident(
+    db: AsyncSession,
+    hostel_id: int,
+    resident_id: int,
+    payload: ResidentUpdate,
+    admin_id: int | None = None,
+) -> dict:
+    """Update resident profile fields; optionally change seat or password."""
+    try:
+        logger.info("Updating resident in DB")
+        result = await db.execute(
+            select(Resident)
+            .where(Resident.id == resident_id, Resident.hostel_id == hostel_id)
+            .with_for_update()
+        )
+        resident = result.scalars().first()
+        if resident is None:
+            raise LookupError("Resident not found")
+        if resident.status == "checked_out":
+            raise ValueError("Checked-out residents cannot be edited")
+
+        result = await db.execute(select(User).where(User.id == resident.user_id).with_for_update())
+        user = result.scalars().first()
+        if user is None:
+            raise LookupError("Resident user not found")
+
+        # Phone uniqueness (exclude this user).
+        result = await db.execute(select(User).where(User.phone == payload.phone, User.id != user.id))
+        if result.scalars().first():
+            raise ValueError("Phone already registered")
+
+        # CNIC uniqueness (exclude this resident).
+        result = await db.execute(
+            select(Resident).where(
+                Resident.cnic_number == payload.cnic_number,
+                Resident.id != resident.id,
+            )
+        )
+        if result.scalars().first():
+            raise ValueError("CNIC already registered")
+
+        user.full_name = payload.full_name
+        user.phone = payload.phone
+        if payload.password:
+            user.password_hash = hash_password(payload.password)
+
+        resident.father_name = payload.father_name
+        resident.guardian_phone = payload.guardian_phone
+        resident.cnic_number = payload.cnic_number
+        resident.start_date = payload.start_date
+        resident.monthly_rent = payload.monthly_rent
+        resident.security_paid = payload.security_paid
+
+        # Seat change = same rules as transfer (only when different + vacant).
+        if payload.seat_id is not None and payload.seat_id != resident.seat_id:
+            if resident.status != "active":
+                raise ValueError("Only an active resident can be moved")
+            seat, room, building = await _get_vacant_seat_in_hostel(db, hostel_id, payload.seat_id)
+            old_location = (None, None, None)
+            if resident.seat_id is not None:
+                old_location = await _seat_location(db, resident.seat_id)
+                result = await db.execute(
+                    select(Seat).where(Seat.id == resident.seat_id).with_for_update()
+                )
+                old = result.scalars().first()
+                if old is not None and old.status == SeatStatus.OCCUPIED.value:
+                    old.status = SeatStatus.VACANT.value
+            resident.seat_id = seat.id
+            seat.status = SeatStatus.OCCUPIED.value
+            db.add(
+                ResidentTransfer(
+                    resident_id=resident.id,
+                    hostel_id=hostel_id,
+                    from_building_name=old_location[0],
+                    from_room_number=old_location[1],
+                    from_seat_label=old_location[2],
+                    to_building_name=building.name if building else None,
+                    to_room_number=room.room_number if room else None,
+                    to_seat_label=seat.seat_label,
+                    transferred_by=admin_id,
+                )
+            )
+
+        await db.commit()
+        await db.refresh(resident)
+        logger.info("Resident updated successfully.")
+        return await _person_card(db, hostel_id, resident)
+    except (LookupError, ValueError):
+        await db.rollback()
+        raise
+    except Exception as e:
+        await db.rollback()
+        logger.error(f"Database error while updating resident: {e}")
+        raise Exception(f"Database error while updating resident: {e}")
+
+
+async def delete_resident(db: AsyncSession, hostel_id: int, resident_id: int) -> dict:
+    """Check out a resident: free the seat, keep rent/payment history.
+
+    Soft-delete style — status becomes checked_out, checkout_date is
+    today, seat is vacated, and the login user is deactivated.
+    """
+    try:
+        logger.info("Checking out resident in DB")
+        result = await db.execute(
+            select(Resident)
+            .where(Resident.id == resident_id, Resident.hostel_id == hostel_id)
+            .with_for_update()
+        )
+        resident = result.scalars().first()
+        if resident is None:
+            raise LookupError("Resident not found")
+        if resident.status == "checked_out":
+            raise ValueError("Resident is already checked out")
+
+        if resident.seat_id is not None:
+            result = await db.execute(
+                select(Seat).where(Seat.id == resident.seat_id).with_for_update()
+            )
+            seat = result.scalars().first()
+            if seat is not None and seat.status == SeatStatus.OCCUPIED.value:
+                seat.status = SeatStatus.VACANT.value
+            resident.seat_id = None
+
+        resident.status = "checked_out"
+        resident.checkout_date = date.today()
+
+        result = await db.execute(select(User).where(User.id == resident.user_id).with_for_update())
+        user = result.scalars().first()
+        if user is not None:
+            user.is_active = False
+
+        await db.commit()
+        logger.info("Resident checked out successfully.")
+        return {"id": resident_id, "status": "checked_out"}
+    except (LookupError, ValueError):
+        await db.rollback()
+        raise
+    except Exception as e:
+        await db.rollback()
+        logger.error(f"Database error while deleting resident: {e}")
+        raise Exception(f"Database error while deleting resident: {e}")
 
 
 async def create_invite(db: AsyncSession, hostel_id: int, payload: InviteCreate) -> dict:

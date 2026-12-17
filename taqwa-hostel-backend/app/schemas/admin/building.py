@@ -106,7 +106,11 @@ class SeatResponse(BaseModel):
 
 
 class DashboardResponse(BaseModel):
-    """Admin dashboard counts."""
+    """Admin dashboard counts (legacy subset).
+
+    Prefer ``schemas.admin.dashboard.DashboardResponse`` for the full
+    snapshot including finance and attention fields.
+    """
 
     total_residents: int
     total_seats: int

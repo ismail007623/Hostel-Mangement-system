@@ -36,11 +36,19 @@ h3 {
   line-height: 1.4;
 }
 
-/* Visible focus ring on every interactive element. */
+/* Visible focus ring on interactive elements.
+   Form fields use their own border/ring styles — skip the global outline
+   so they don't get a double border on focus. */
 :focus-visible {
   outline: 2px solid #103d30;
   outline-offset: 2px;
   border-radius: 4px;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
 }
 
 /* Urdu text uses Noto Nastaliq Urdu with extra line height. */
@@ -88,4 +96,28 @@ h3 {
 html,
 body {
   overflow-x: hidden;
+}
+
+/* Mobile safe-area helpers for fixed chrome (header / bottom nav / sheets). */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.safe-pt {
+  padding-top: max(0.5rem, var(--safe-top));
+}
+
+.safe-pb {
+  padding-bottom: max(0.5rem, var(--safe-bottom));
+}
+
+.main-mobile-pad {
+  padding-bottom: calc(3.5rem + var(--safe-bottom) + 1rem);
+}
+
+@media (min-width: 768px) {
+  .main-mobile-pad {
+    padding-bottom: 0;
+  }
 }

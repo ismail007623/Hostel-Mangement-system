@@ -32,11 +32,11 @@ import {
   Field,
   Input,
   Loading,
-  SectionTitle,
   Toggle,
   inputCls,
   useToast,
 } from "@/components/ui";
+import { PageHeader } from "@/components/responsive/PageHeader";
 
 interface PaymentAccount {
   method: string;
@@ -367,7 +367,7 @@ export default function AdminSettingsPage() {
   if (!settings) {
     return (
       <AdminShell>
-        <SectionTitle eyebrow={t.admin} title={t.settings} sub="Hostel information, rent rules, payments, policies and your account." />
+        <PageHeader title={t.settings} sub="Hostel information, rent rules, payments, policies and your account." />
         {error ? <ErrorBox message={error} /> : <Loading label={t.loading} />}
       </AdminShell>
     );
@@ -375,7 +375,7 @@ export default function AdminSettingsPage() {
 
   return (
     <AdminShell>
-      <SectionTitle eyebrow={t.admin} title={t.settings} sub="Hostel information, rent rules, payments, policies and your account." />
+      <PageHeader title={t.settings} sub="Hostel information, rent rules, payments, policies and your account." />
       {error ? <ErrorBox message={error} /> : null}
       {anyDirty ? (
         <p className="mb-4 rounded-btn border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800">
@@ -403,21 +403,31 @@ export default function AdminSettingsPage() {
         </nav>
 
         <div className="min-w-0 flex-1">
-          <div className="mb-4 flex gap-1 overflow-x-auto rounded-btn bg-page p-1 lg:hidden" role="tablist" aria-label="Settings sections">
-            {TABS.map(({ key, label }) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={tab === key}
-                onClick={() => switchTab(key)}
-                className={`h-10 shrink-0 rounded-md px-3 text-sm font-semibold ${
-                  tab === key ? "bg-white text-brand shadow-sm" : "text-muted hover:text-ink"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="relative mb-4 lg:hidden">
+            <div
+              className="flex gap-1 overflow-x-auto rounded-btn bg-page p-1 [scrollbar-width:thin]"
+              role="tablist"
+              aria-label="Settings sections"
+            >
+              {TABS.map(({ key, label }) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === key}
+                  onClick={() => switchTab(key)}
+                  className={`h-11 shrink-0 rounded-md px-3.5 text-sm font-semibold ${
+                    tab === key ? "bg-white text-brand shadow-sm" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div
+              className="pointer-events-none absolute inset-y-0 right-0 w-8 rounded-r-btn bg-gradient-to-l from-page to-transparent"
+              aria-hidden
+            />
           </div>
 
           {tab === "general" && (
@@ -425,13 +435,13 @@ export default function AdminSettingsPage() {
               <Card>
                 <h2 className="text-lg font-semibold text-ink">General information</h2>
                 <p className="mt-1 text-sm text-muted">Shown on the public website, the resident portal and payment receipts.</p>
-                <div className="mt-4 grid gap-4">
+                <div className="mt-4 grid gap-3 sm:gap-4">
                   <Input label="Hostel name" value={general.name} onChange={(e) => setGeneral({ ...general, name: e.target.value })} required />
                   <Field label="About the hostel" hint="Shown on the public website.">
                     <textarea rows={3} className={inputCls} value={general.description} onChange={(e) => setGeneral({ ...general, description: e.target.value })} />
                   </Field>
                   <Input label="Address" value={general.address} onChange={(e) => setGeneral({ ...general, address: e.target.value })} />
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
                     <Input label="Contact number" value={general.contact_phone} onChange={(e) => setGeneral({ ...general, contact_phone: e.target.value })} helperText="Shown on the website and receipts." />
                     <Input label="WhatsApp number" value={general.whatsapp_number} onChange={(e) => setGeneral({ ...general, whatsapp_number: e.target.value })} />
                     <Input label="Email address" type="email" value={general.email} onChange={(e) => setGeneral({ ...general, email: e.target.value })} />
@@ -599,7 +609,12 @@ export default function AdminSettingsPage() {
                             onChange={(e) => setAccountForm({ ...accountForm, current_password: e.target.value })}
                             autoComplete="current-password"
                           />
-                          <button type="button" aria-label={showPw.current ? "Hide password" : "Show password"} onClick={() => setShowPw({ ...showPw, current: !showPw.current })} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink">
+                          <button
+                            type="button"
+                            aria-label={showPw.current ? "Hide password" : "Show password"}
+                            onClick={() => setShowPw({ ...showPw, current: !showPw.current })}
+                            className="absolute right-1 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-btn text-muted hover:bg-page hover:text-ink"
+                          >
                             {showPw.current ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                           </button>
                         </div>
@@ -633,7 +648,12 @@ export default function AdminSettingsPage() {
                             onChange={(e) => setPw({ ...pw, [key]: e.target.value })}
                             autoComplete={key === "current" ? "current-password" : "new-password"}
                           />
-                          <button type="button" aria-label={showPw[key] ? "Hide password" : "Show password"} onClick={() => setShowPw({ ...showPw, [key]: !showPw[key] })} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink">
+                          <button
+                            type="button"
+                            aria-label={showPw[key] ? "Hide password" : "Show password"}
+                            onClick={() => setShowPw({ ...showPw, [key]: !showPw[key] })}
+                            className="absolute right-1 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-btn text-muted hover:bg-page hover:text-ink"
+                          >
                             {showPw[key] ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                           </button>
                         </div>

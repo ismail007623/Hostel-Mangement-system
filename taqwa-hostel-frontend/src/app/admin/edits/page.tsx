@@ -20,7 +20,6 @@ import { useLang } from "@/lib/i18n";
 import { AdminShell } from "@/components/AdminShell";
 import {
   Button,
-  Card,
   ConfirmDialog,
   DataTable,
   DropdownMenu,
@@ -34,16 +33,22 @@ import {
   MetricCard,
   Modal,
   SearchInput,
-  SectionTitle,
   StatusPill,
   TableBody,
   TableCell,
   TableHead,
   TableHeadCell,
   TableRow,
-  Toolbar,
   useToast,
 } from "@/components/ui";
+import { MetricGrid } from "@/components/responsive/MetricGrid";
+import { FilterBar } from "@/components/responsive/FilterBar";
+import { PageHeader } from "@/components/responsive/PageHeader";
+import { ResponsiveDataView } from "@/components/responsive/ResponsiveDataView";
+import { RecordCard, RecordCardMeta, RecordCardRow, RecordCardTitle } from "@/components/responsive/RecordCard";
+import { DetailActions } from "@/components/responsive/DetailActions";
+import { DetailIdentity } from "@/components/responsive/DetailIdentity";
+import { DetailRow, DetailSection } from "@/components/responsive/DetailRow";
 
 interface ComparisonRow {
   field: string;
@@ -204,8 +209,7 @@ export default function AdminEditsPage() {
 
   return (
     <AdminShell>
-      <SectionTitle
-        eyebrow={t.admin}
+      <PageHeader
         title="Edit Requests"
         sub="Name, phone or CNIC changes need your approval — the phone is the resident's login. Nothing changes until you approve it."
       />
@@ -214,193 +218,302 @@ export default function AdminEditsPage() {
         <Loading label={t.loading} />
       ) : (
         <div className="grid gap-4">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <MetricCard icon={FileEdit} label="Total Requests" value={String(counts.total)} sub="All time" onClick={() => changeTab("all")} />
-            <MetricCard icon={Clock} label="Pending" value={String(counts.pending)} sub="Awaiting your review" tone="warning" onClick={() => changeTab("pending")} />
-            <MetricCard icon={CheckCircle2} label="Approved" value={String(counts.approved)} sub="Changes applied" tone="success" onClick={() => changeTab("approved")} />
-            <MetricCard icon={XCircle} label="Rejected" value={String(counts.rejected)} sub="Profile unchanged" tone="danger" onClick={() => changeTab("rejected")} />
-          </div>
+          <MetricGrid>
+            <MetricCard compact icon={FileEdit} label="Total Requests" value={String(counts.total)} sub="All time" onClick={() => changeTab("all")} />
+            <MetricCard compact icon={Clock} label="Pending" value={String(counts.pending)} sub="Awaiting your review" tone="warning" onClick={() => changeTab("pending")} />
+            <MetricCard compact icon={CheckCircle2} label="Approved" value={String(counts.approved)} sub="Changes applied" tone="success" onClick={() => changeTab("approved")} />
+            <MetricCard compact icon={XCircle} label="Rejected" value={String(counts.rejected)} sub="Profile unchanged" tone="danger" onClick={() => changeTab("rejected")} />
+          </MetricGrid>
 
-          <Toolbar>
-            <div className="flex flex-wrap gap-1.5">
-              {TABS.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => changeTab(s)}
-                  className={`rounded-full px-3 py-1.5 text-sm font-semibold ${
-                    tab === s ? "bg-brand text-white" : "bg-page text-muted hover:text-ink"
-                  }`}
-                >
-                  {s === "all" ? "All" : s[0].toUpperCase() + s.slice(1)}
-                  {s !== "all" ? ` (${counts[s as keyof typeof counts]})` : ""}
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-end gap-2">
-              <span className="w-full max-w-xs">
-                <SearchInput
-                  label="Search by name or phone"
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setPage(1);
-                  }}
-                />
-              </span>
-              <Field label="From">
-                <Input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} />
-              </Field>
-              <Field label="To">
-                <Input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} />
-              </Field>
-              <Button variant="secondary" onClick={clearFilters}>
-                Clear filters
-              </Button>
-            </div>
-          </Toolbar>
-
-          {pageRows.length === 0 ? (
-            <EmptyState
-              icon={FileEdit}
-              title={rows.length === 0 ? "No edit requests yet." : "No requests match these filters."}
-              action={
-                rows.length === 0 ? undefined : (
+          <FilterBar
+            search={search}
+            onSearch={(v) => {
+              setSearch(v);
+              setPage(1);
+            }}
+            searchPlaceholder="Search by name or phone…"
+            activeCount={(search.trim() ? 1 : 0) + (from ? 1 : 0) + (to ? 1 : 0)}
+            sheetTitle="Edit request filters"
+            onReset={clearFilters}
+            sheetChildren={
+              <div className="grid gap-3">
+                <Field label="From">
+                  <Input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} />
+                </Field>
+                <Field label="To">
+                  <Input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} />
+                </Field>
+                <div className="flex flex-wrap gap-1.5">
+                  {TABS.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => changeTab(s)}
+                      className={`min-h-11 rounded-full px-3 py-2 text-sm font-semibold ${
+                        tab === s ? "bg-brand text-white" : "bg-page text-muted hover:text-ink"
+                      }`}
+                    >
+                      {s === "all" ? "All" : s[0].toUpperCase() + s.slice(1)}
+                      {s !== "all" ? ` (${counts[s as keyof typeof counts]})` : ""}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            }
+            desktopToolbar={
+              <div className="mb-4 grid gap-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {TABS.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => changeTab(s)}
+                      className={`rounded-full px-3 py-1.5 text-sm font-semibold ${
+                        tab === s ? "bg-brand text-white" : "bg-page text-muted hover:text-ink"
+                      }`}
+                    >
+                      {s === "all" ? "All" : s[0].toUpperCase() + s.slice(1)}
+                      {s !== "all" ? ` (${counts[s as keyof typeof counts]})` : ""}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-end gap-2">
+                  <span className="w-full max-w-xs">
+                    <SearchInput
+                      label="Search by name or phone"
+                      value={search}
+                      onChange={(e) => {
+                        setSearch(e.target.value);
+                        setPage(1);
+                      }}
+                    />
+                  </span>
+                  <Field label="From">
+                    <Input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} />
+                  </Field>
+                  <Field label="To">
+                    <Input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} />
+                  </Field>
                   <Button variant="secondary" onClick={clearFilters}>
                     Clear filters
                   </Button>
-                )
-              }
-            />
-          ) : (
-            <>
-              <div className="overflow-x-auto">
-                <DataTable>
-                  <TableHead>
-                    <TableRow>
-                      <TableHeadCell>Resident</TableHeadCell>
-                      <TableHeadCell>Building &amp; room</TableHeadCell>
-                      <TableHeadCell>Requested fields</TableHeadCell>
-                      <TableHeadCell>Submitted</TableHeadCell>
-                      <TableHeadCell>Status</TableHeadCell>
-                      <TableHeadCell>Review date</TableHeadCell>
-                      <TableHeadCell>Actions</TableHeadCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {pageRows.map((r) => (
-                      <TableRow key={r.id} onClick={() => void openDetail(r)}>
-                        <TableCell>
-                          <span className="flex items-center gap-2">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">
-                              {initials(r.full_name)}
-                            </span>
-                            <span>
-                              <span className="block font-semibold text-ink">{r.full_name}</span>
-                              <span className="block text-xs text-muted">{r.phone}</span>
-                            </span>
+                </div>
+              </div>
+            }
+          />
+
+          <ResponsiveDataView
+            empty={
+              pageRows.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={FileEdit}
+                  title={rows.length === 0 ? "No edit requests yet." : "No requests match these filters."}
+                  action={
+                    rows.length === 0 ? undefined : (
+                      <Button variant="secondary" onClick={clearFilters}>
+                        Clear filters
+                      </Button>
+                    )
+                  }
+                />
+              ) : null
+            }
+            page={safePage}
+            pages={pages}
+            total={visible.length}
+            onPage={setPage}
+            table={
+              <DataTable>
+                <TableHead>
+                  <TableRow>
+                    <TableHeadCell>Resident</TableHeadCell>
+                    <TableHeadCell>Building &amp; room</TableHeadCell>
+                    <TableHeadCell>Requested fields</TableHeadCell>
+                    <TableHeadCell>Submitted</TableHeadCell>
+                    <TableHeadCell>Status</TableHeadCell>
+                    <TableHeadCell>Review date</TableHeadCell>
+                    <TableHeadCell>Actions</TableHeadCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {pageRows.map((r) => (
+                    <TableRow key={r.id} onClick={() => void openDetail(r)}>
+                      <TableCell>
+                        <span className="flex items-center gap-2">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">
+                            {initials(r.full_name)}
                           </span>
-                        </TableCell>
-                        <TableCell>
-                          {r.building_name ? `${r.building_name} · Room ${r.room_number ?? "—"}` : "—"}
-                          {r.seat_label ? ` · ${r.seat_label}` : ""}
-                        </TableCell>
-                        <TableCell>
-                          {(r.requested_fields ?? []).join(", ") || "—"}
-                          {r.stale ? (
-                            <span className="mt-0.5 block text-xs font-medium text-warning">Already applied</span>
+                          <span>
+                            <span className="block break-words font-semibold text-ink">{r.full_name}</span>
+                            <span className="block text-xs text-muted">{r.phone}</span>
+                          </span>
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        {r.building_name ? `${r.building_name} · Room ${r.room_number ?? "—"}` : "—"}
+                        {r.seat_label ? ` · ${r.seat_label}` : ""}
+                      </TableCell>
+                      <TableCell>
+                        {(r.requested_fields ?? []).join(", ") || "—"}
+                        {r.stale ? (
+                          <span className="mt-0.5 block text-xs font-medium text-warning">Already applied</span>
+                        ) : null}
+                      </TableCell>
+                      <TableCell>{formatDate(r.created_at)}</TableCell>
+                      <TableCell>
+                        <StatusPill status={r.status} />
+                      </TableCell>
+                      <TableCell>{r.reviewed_at ? formatDate(r.reviewed_at) : "—"}</TableCell>
+                      <TableCell>
+                        <DropdownMenu
+                          label={`Actions for ${r.full_name ?? "this request"}`}
+                          trigger={<IconButton label={`Actions for ${r.full_name ?? "this request"}`} icon={MoreVertical} />}
+                        >
+                          <DropdownMenuItem icon={Eye} onSelect={() => void openDetail(r)}>
+                            View details
+                          </DropdownMenuItem>
+                          {r.status === "pending" ? (
+                            <>
+                              <DropdownMenuItem icon={CheckCircle2} onSelect={() => setConfirmApprove({ ...r, comparison: undefined })}>
+                                Approve
+                              </DropdownMenuItem>
+                              <DropdownMenuItem icon={XCircle} danger onSelect={() => { setRejectTarget({ ...r, comparison: undefined }); setRejectReason(""); }}>
+                                Reject
+                              </DropdownMenuItem>
+                            </>
                           ) : null}
-                        </TableCell>
-                        <TableCell>{formatDate(r.created_at)}</TableCell>
-                        <TableCell>
-                          <StatusPill status={r.status} />
-                        </TableCell>
-                        <TableCell>{r.reviewed_at ? formatDate(r.reviewed_at) : "—"}</TableCell>
-                        <TableCell>
-                          <DropdownMenu
-                            label={`Actions for ${r.full_name ?? "this request"}`}
-                            trigger={<IconButton label={`Actions for ${r.full_name ?? "this request"}`} icon={MoreVertical} />}
-                          >
-                            <DropdownMenuItem icon={Eye} onSelect={() => void openDetail(r)}>
-                              View details
-                            </DropdownMenuItem>
-                            {r.status === "pending" ? (
-                              <>
-                                <DropdownMenuItem icon={CheckCircle2} onSelect={() => setConfirmApprove({ ...r, comparison: undefined })}>
-                                  Approve
-                                </DropdownMenuItem>
-                                <DropdownMenuItem icon={XCircle} danger onSelect={() => { setRejectTarget({ ...r, comparison: undefined }); setRejectReason(""); }}>
-                                  Reject
-                                </DropdownMenuItem>
-                              </>
-                            ) : null}
-                          </DropdownMenu>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </DataTable>
-              </div>
-              <div className="flex items-center justify-between text-sm text-muted">
-                <span>
-                  Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, visible.length)} of {visible.length}
-                </span>
-                <span className="flex gap-2">
-                  <Button variant="secondary" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}>
-                    Previous
-                  </Button>
-                  <Button variant="secondary" disabled={safePage >= pages} onClick={() => setPage(safePage + 1)}>
-                    Next
-                  </Button>
-                </span>
-              </div>
-            </>
-          )}
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </DataTable>
+            }
+            cards={pageRows.map((r) => (
+              <RecordCard
+                key={r.id}
+                onClick={() => void openDetail(r)}
+                actions={
+                  <DropdownMenu
+                    label={`Actions for ${r.full_name ?? "this request"}`}
+                    trigger={<IconButton label={`Actions for ${r.full_name ?? "this request"}`} icon={MoreVertical} className="h-11 w-11" />}
+                  >
+                    <DropdownMenuItem icon={Eye} onSelect={() => void openDetail(r)}>
+                      View details
+                    </DropdownMenuItem>
+                    {r.status === "pending" ? (
+                      <>
+                        <DropdownMenuItem icon={CheckCircle2} onSelect={() => setConfirmApprove({ ...r, comparison: undefined })}>
+                          Approve
+                        </DropdownMenuItem>
+                        <DropdownMenuItem icon={XCircle} danger onSelect={() => { setRejectTarget({ ...r, comparison: undefined }); setRejectReason(""); }}>
+                          Reject
+                        </DropdownMenuItem>
+                      </>
+                    ) : null}
+                  </DropdownMenu>
+                }
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <RecordCardTitle>{r.full_name}</RecordCardTitle>
+                    <RecordCardMeta>{r.phone}</RecordCardMeta>
+                  </div>
+                  <StatusPill status={r.status} />
+                </div>
+                <RecordCardRow
+                  label="Room"
+                  value={
+                    r.building_name
+                      ? `${r.building_name} · Room ${r.room_number ?? "—"}${r.seat_label ? ` · ${r.seat_label}` : ""}`
+                      : "—"
+                  }
+                />
+                <RecordCardRow label="Fields" value={(r.requested_fields ?? []).join(", ") || "—"} />
+                <RecordCardRow label="Submitted" value={formatDate(r.created_at)} />
+              </RecordCard>
+            ))}
+          />
         </div>
       )}
 
       {detailLoading && !detail ? <Loading label={t.loading} /> : null}
 
       {detail ? (
-        <Modal title={`Edit request #${detail.id}`} onClose={() => setDetail(null)} size="lg">
+        <Modal
+          title={`Edit request #${detail.id}`}
+          onClose={() => setDetail(null)}
+          size="lg"
+          variant="full"
+          closeAffordance="back"
+          footerClassName="!p-3 sm:!px-5 sm:!py-4"
+          footer={
+            <DetailActions>
+              <Button variant="secondary" className="min-h-11 w-full sm:w-auto" onClick={() => setDetail(null)}>
+                Close
+              </Button>
+              {detail.status === "pending" ? (
+                <>
+                  <Button
+                    variant="destructive"
+                    className="min-h-11 w-full sm:w-auto"
+                    onClick={() => {
+                      setRejectTarget(detail);
+                      setRejectReason("");
+                    }}
+                  >
+                    Reject
+                  </Button>
+                  <Button
+                    className="min-h-11 w-full sm:w-auto"
+                    loading={busy}
+                    onClick={() => {
+                      setConfirmApprove(detail);
+                    }}
+                  >
+                    Approve
+                  </Button>
+                </>
+              ) : null}
+            </DetailActions>
+          }
+        >
           <div className="grid gap-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand text-sm font-bold text-white">
-                {initials(detail.full_name)}
-              </span>
-              <div>
-                <p className="font-semibold text-ink">{detail.full_name}</p>
-                <p className="text-sm text-muted">
-                  {detail.phone}
-                  {detail.building_name ? ` · ${detail.building_name}, Room ${detail.room_number ?? "—"}` : ""}
-                  {detail.seat_label ? ` · ${detail.seat_label}` : ""}
-                </p>
-              </div>
-              <span className="ms-auto">
-                <StatusPill status={detail.status} />
-              </span>
-            </div>
-            <dl className="grid gap-1 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-muted">Submitted</dt>
-                <dd className="font-medium text-ink">{formatDate(detail.created_at)}</dd>
-              </div>
-              <div>
-                <dt className="text-muted">Review</dt>
-                <dd className="font-medium text-ink">
-                  {detail.reviewed_at
+            <DetailIdentity
+              initials={initials(detail.full_name)}
+              title={detail.full_name}
+              status={<StatusPill status={detail.status} />}
+              meta={[
+                detail.phone,
+                detail.building_name ? `${detail.building_name}, Room ${detail.room_number ?? "—"}` : "",
+                detail.seat_label ?? "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            />
+
+            <DetailSection title="Request meta" columns={2}>
+              <DetailRow label="Submitted" value={formatDate(detail.created_at)} />
+              <DetailRow
+                label="Review"
+                value={
+                  detail.reviewed_at
                     ? `${formatDate(detail.reviewed_at)}${detail.reviewed_by_name ? ` by ${detail.reviewed_by_name}` : ""}`
-                    : "Not reviewed yet"}
-                </dd>
-              </div>
-            </dl>
-            <div>
-              <h3 className="text-sm font-semibold text-ink">Why they asked</h3>
-              <p className="mt-1 text-sm text-muted">{detail.request_reason?.trim() ? detail.request_reason : "No reason given."}</p>
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-ink">Requested changes</h3>
-              <div className="mt-2 overflow-x-auto">
+                    : "Not reviewed yet"
+                }
+              />
+            </DetailSection>
+
+            <DetailSection title="Why they asked">
+              <p className="py-2.5 text-sm text-muted">
+                {detail.request_reason?.trim() ? detail.request_reason : "No reason given."}
+              </p>
+            </DetailSection>
+
+            <section className="grid gap-0">
+              <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Requested changes</h3>
+              <div className="overflow-x-auto border-t border-line">
                 <table className="w-full min-w-80 border-collapse text-sm">
                   <thead>
                     <tr className="border-b border-line text-start text-xs uppercase tracking-wide text-muted">
@@ -432,46 +545,19 @@ export default function AdminEditsPage() {
               <p className="mt-2 text-xs text-muted">
                 Only the highlighted requested values change on approval. Room, seat, rent and security are never changed here.
               </p>
-            </div>
+            </section>
+
             {detail.status === "rejected" && detail.reason ? (
-              <Card className="border-red-200 bg-red-50">
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5">
                 <p className="text-sm font-semibold text-danger">Rejected — {detail.reason}</p>
-              </Card>
+              </div>
             ) : null}
             {detail.status !== "pending" ? (
-              <p className="text-sm text-muted">This request is a read-only record. The resident can send a new request if anything is still wrong.</p>
+              <p className="text-sm text-muted">
+                This request is a read-only record. The resident can send a new request if anything is still wrong.
+              </p>
             ) : null}
           </div>
-          {detail.status === "pending" ? (
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Button
-                onClick={() => {
-                  setConfirmApprove(detail);
-                }}
-                loading={busy}
-              >
-                Approve
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={() => {
-                  setRejectTarget(detail);
-                  setRejectReason("");
-                }}
-              >
-                Reject
-              </Button>
-              <Button variant="secondary" onClick={() => setDetail(null)}>
-                Close
-              </Button>
-            </div>
-          ) : (
-            <div className="mt-4 flex justify-end">
-              <Button variant="secondary" onClick={() => setDetail(null)}>
-                Close
-              </Button>
-            </div>
-          )}
         </Modal>
       ) : null}
 
