@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "crypto";
-import { mkdir, writeFile } from "fs/promises";
+import { mkdir, readFile, writeFile } from "fs/promises";
 import path from "path";
 
 // File helpers for rent-screenshot uploads, ported from
@@ -10,6 +10,13 @@ import path from "path";
 // reachable through a short-lived signed URL (HMAC over file name +
 // expiry, keyed by the JWT secret), issued by the payment APIs to
 // the admin or to the resident who owns the payment.
+//
+// Storage backend: when SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY
+// are set (Vercel deployment — serverless disk is temporary), files
+// go to Supabase Storage bucket SUPABASE_STORAGE_BUCKET (default
+// "uploads"). Otherwise they are saved on local disk under
+// UPLOAD_DIR (laptop development). The stored path format and the
+// signed-URL flow are identical either way.
 
 export const UPLOAD_DIR = process.env.UPLOAD_DIR ?? "uploads";
 export const PROOF_URL_TTL_SECONDS = 15 * 60;
@@ -24,18 +31,83 @@ export function safeFilename(filename: string): string {
   return path.basename(filename ?? "").replace(/ /g, "_");
 }
 
-/** Save an uploaded file under UPLOAD_DIR/<folder>/, return its path. */
+function supabaseStorage(): { url: string; key: string; bucket: string } | null {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  return {
+    url: url.replace(/\/$/, ""),
+    key,
+    bucket: process.env.SUPABASE_STORAGE_BUCKET ?? "uploads",
+  };
+}
+
+function contentTypeFor(filename: string): string {
+  const ext = path.extname(filename).toLowerCase();
+  if (ext === ".png") return "image/png";
+  if (ext === ".webp") return "image/webp";
+  return "image/jpeg";
+}
+
+/** Save an uploaded file, return its stored path. */
 export async function saveUpload(
   folder: string,
   filename: string,
   data: Buffer,
 ): Promise<string> {
+  const safe = safeFilename(filename);
+  const storage = supabaseStorage();
+  if (storage) {
+    const objectPath = `${folder}/${safe}`;
+    const res = await fetch(
+      `${storage.url}/storage/v1/object/${storage.bucket}/${objectPath}`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${storage.key}`,
+          apikey: storage.key,
+          "Content-Type": contentTypeFor(safe),
+          "x-upsert": "true",
+        },
+        body: new Uint8Array(data),
+      },
+    );
+    if (!res.ok) {
+      throw new Error(`Storage upload failed (${res.status})`);
+    }
+    return `${UPLOAD_DIR}/${folder}/${safe}`;
+  }
   const dir = path.join(process.cwd(), UPLOAD_DIR, folder);
   await mkdir(dir, { recursive: true });
-  const safe = safeFilename(filename);
-  const fullPath = path.join(dir, safe);
-  await writeFile(fullPath, data);
+  await writeFile(path.join(dir, safe), data);
   return `${UPLOAD_DIR}/${folder}/${safe}`;
+}
+
+/** Read a stored upload, or null when it does not exist. */
+export async function readUpload(
+  folder: string,
+  filename: string,
+): Promise<Buffer | null> {
+  const safe = safeFilename(filename);
+  const storage = supabaseStorage();
+  if (storage) {
+    const res = await fetch(
+      `${storage.url}/storage/v1/object/${storage.bucket}/${folder}/${safe}`,
+      {
+        headers: {
+          Authorization: `Bearer ${storage.key}`,
+          apikey: storage.key,
+        },
+      },
+    );
+    if (!res.ok) return null;
+    return Buffer.from(await res.arrayBuffer());
+  }
+  try {
+    return await readFile(path.join(process.cwd(), UPLOAD_DIR, folder, safe));
+  } catch {
+    return null;
+  }
 }
 
 function proofSignature(filename: string, expires: number): string {

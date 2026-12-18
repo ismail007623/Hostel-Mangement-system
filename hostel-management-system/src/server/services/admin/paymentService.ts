@@ -31,7 +31,7 @@ export const PAYMENT_STATUSES = ["pending", "approved", "rejected", "reversed"] 
 
 const ALLOWED_SCREENSHOT_EXTENSIONS = new Set([".jpg", ".jpeg", ".png"]);
 const ALLOWED_SCREENSHOT_TYPES = new Set(["image/jpeg", "image/png"]);
-const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
+const MAX_SCREENSHOT_BYTES = 1 * 1024 * 1024;
 
 export { signedProofUrl };
 
@@ -93,7 +93,7 @@ export function validateScreenshot(
     throw new ApiError(400, "Screenshot must be a png, jpg or jpeg image");
   }
   if (size > MAX_SCREENSHOT_BYTES) {
-    throw new ApiError(400, "Screenshot must be smaller than 5MB");
+    throw new ApiError(400, "Screenshot must be smaller than 1MB");
   }
 }
 

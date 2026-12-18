@@ -1,26 +1,61 @@
-/* Taqwa Boys Hostel — minimal offline shell (Phase 3 PWA).
-   Caches the landing page and static assets on first visit so the
-   app shell still opens with no network. API data is never cached. */
-const CACHE = "taqwa-hostel-v1";
-const SHELL = ["/", "/offline", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
+/* Taqwa Boys Hostel — PWA service worker.
+   Strategy:
+   - /api/ and /uploads/ are ALWAYS live network, never cached
+     (rent data and payment proofs must never come from cache).
+   - Pages: network-first, cached shell as offline fallback.
+   - Static assets (/_next/static, icons, fonts): cache-first.
+   Bump CACHE version whenever the shell changes. */
+const CACHE = "taqwa-hostel-v2";
+const SHELL = ["/", "/offline", "/login", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => undefined));
+  event.waitUntil(
+    caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => undefined)
+  );
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
   );
   self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== "GET" || url.pathname.startsWith("/api/") || url.pathname.startsWith("/uploads/")) {
+  if (
+    event.request.method !== "GET" ||
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/uploads/")
+  ) {
     return; // API and screenshots are always live, never cached.
   }
+
+  const isStatic =
+    url.pathname.startsWith("/_next/static/") ||
+    /\.(?:png|jpg|jpeg|svg|webp|ico|woff2?)$/.test(url.pathname);
+
+  if (isStatic) {
+    // Cache-first for immutable static assets.
+    event.respondWith(
+      caches.match(event.request).then(
+        (hit) =>
+          hit ||
+          fetch(event.request).then((res) => {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(event.request, copy)).catch(() => undefined);
+            return res;
+          })
+      )
+    );
+    return;
+  }
+
+  // Network-first for pages, offline shell as fallback.
   event.respondWith(
     fetch(event.request)
       .then((res) => {
@@ -28,6 +63,8 @@ self.addEventListener("fetch", (event) => {
         caches.open(CACHE).then((c) => c.put(event.request, copy)).catch(() => undefined);
         return res;
       })
-      .catch(() => caches.match(event.request).then((hit) => hit || caches.match("/offline")))
+      .catch(() =>
+        caches.match(event.request).then((hit) => hit || caches.match("/offline"))
+      )
   );
 });
