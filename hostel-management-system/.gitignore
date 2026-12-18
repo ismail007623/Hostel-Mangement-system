@@ -6,3 +6,4 @@ out/
 
 # Uploaded payment proofs / photos (runtime data)
 uploads/
+.env.example
