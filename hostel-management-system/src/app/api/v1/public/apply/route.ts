@@ -1,3 +1,6 @@
+// API routes are always dynamic (auth headers + live DB data).
+export const dynamic = "force-dynamic";
+
 import { prisma } from "@/server/db";
 import { ApiError, handle, ok, parseBody } from "@/server/envelope";
 import {

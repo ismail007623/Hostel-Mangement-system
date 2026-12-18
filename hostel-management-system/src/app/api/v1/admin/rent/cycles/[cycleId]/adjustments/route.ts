@@ -1,3 +1,6 @@
+// API routes are always dynamic (auth headers + live DB data).
+export const dynamic = "force-dynamic";
+
 import { z } from "zod";
 import { handle, ok, parseBody, ApiError } from "@/server/envelope";
 import { requireAdmin } from "@/server/auth";

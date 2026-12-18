@@ -1,3 +1,6 @@
+// API routes are always dynamic (auth headers + live DB data).
+export const dynamic = "force-dynamic";
+
 import { NextResponse } from "next/server";
 import { handle, ApiError } from "@/server/envelope";
 import { requireAdmin } from "@/server/auth";

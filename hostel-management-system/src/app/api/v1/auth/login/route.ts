@@ -1,3 +1,6 @@
+// API routes are always dynamic (auth headers + live DB data).
+export const dynamic = "force-dynamic";
+
 import { ApiError, handle, ok, parseBody } from "@/server/envelope";
 import { login, loginRequestSchema } from "@/server/services/authService";
 

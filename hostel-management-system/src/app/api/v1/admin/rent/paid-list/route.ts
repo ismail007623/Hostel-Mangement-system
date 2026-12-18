@@ -1,3 +1,6 @@
+// API routes are always dynamic (auth headers + live DB data).
+export const dynamic = "force-dynamic";
+
 import { handle, ok } from "@/server/envelope";
 import { requireAdmin } from "@/server/auth";
 import * as paymentService from "@/server/services/admin/paymentService";

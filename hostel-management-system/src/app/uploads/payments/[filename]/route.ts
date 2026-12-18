@@ -1,3 +1,6 @@
+// API routes are always dynamic (auth headers + live DB data).
+export const dynamic = "force-dynamic";
+
 import path from "path";
 import { NextResponse } from "next/server";
 import { readUpload, verifyProofSignature } from "@/server/files";
