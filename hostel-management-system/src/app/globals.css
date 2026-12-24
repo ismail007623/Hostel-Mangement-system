@@ -121,3 +121,17 @@ body {
     padding-bottom: 0;
   }
 }
+
+/* SaaS landing entrance animation */
+@keyframes landing-rise {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: none; }
+}
+.landing-rise { opacity: 0; animation: landing-rise 0.9s cubic-bezier(0.22, 0.8, 0.3, 1) forwards; }
+.landing-d1 { animation-delay: 0.07s; }
+.landing-d2 { animation-delay: 0.16s; }
+.landing-d3 { animation-delay: 0.26s; }
+.landing-d4 { animation-delay: 0.38s; }
+@media (prefers-reduced-motion: reduce) {
+  .landing-rise { animation: none; opacity: 1; }
+}
