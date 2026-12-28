@@ -1,182 +1,171 @@
-# Taqwa Boys Hostel System Overview
+# Hostel Management System — Overview
 
 ## Purpose
 
-Taqwa Boys Hostel is a web system for sharing hostel information and managing
-the day-to-day work of the hostel. Prospective residents can check public
-availability and apply. Residents can view their room and rent, submit payment
-proof, see payment history, and request profile changes. The hostel admin can
-manage buildings, rooms, residents, applications, rent, payments, settings, and
-profile edit requests.
+This repository is a **single deployable application** (monostack) for running a
+boys’ hostel day-to-day and for presenting **Hostel Munshi** as a hostel-management
+product.
 
-The system has two applications:
+**Operational use (today):** Taqwa Boys Hostel — public information and seat
+availability, resident applications, admin operations (rooms, residents, rent,
+payments, settings), and a resident self-service portal.
 
-- `taqwa-hostel-frontend/` is the website and portal that people use.
-- `taqwa-hostel-backend/` is the API and data layer that applies business rules
-  and stores the system's records.
+**Product marketing:** The site root (`/`) is the **Hostel Munshi** SaaS landing
+page (features, pricing for comparison, FAQs, login CTAs). It describes the
+product; it is not the Taqwa resident marketing site.
+
+**Per-hostel public sites:** `/hostels/[slug]` renders the Taqwa-style public
+hostel page (live seat counts, apply, facilities, etc.) for a given hostel
+record. The seed data includes Taqwa (`taqwa-boys-hostel`); other slugs show an
+honest “not live” state until that hostel exists in the database.
+
+There is **no separate FastAPI repo** in this workflow anymore. The former
+backend was ported to **Next.js API routes** with the same `/api/v1/...` paths
+and response envelope so admin and resident UIs stayed compatible.
 
 ## How the parts connect
 
 ```text
-Resident or admin browser
+Browser (public, admin, or resident)
           |
           v
-Next.js frontend (port 3000)
-  - public pages
-  - admin portal
-  - resident portal
-  - API client and session handling
-          |
-          | /api/* and /uploads/* rewrites
-          v
-FastAPI backend (port 8000)
-  - authentication and role checks
-  - public, admin, and resident API routes
-  - services and validation
-          |
-          v
-SQLAlchemy async database layer
-          |
-          v
-SQLite for local development/tests, or PostgreSQL
+Next.js 14 app (one process, typically port 3000)
+  - App Router pages: /, /login, /apply, /hostels/[slug],
+    /admin/*, /resident/*
+  - API routes: src/app/api/v1/...
+  - Route handlers -> src/server/services/* -> Prisma -> PostgreSQL
+  - Payment proof files: local UPLOAD_DIR or Supabase Storage (production)
+  - JWT session: bcrypt passwords, HS256 access + refresh tokens (jose)
 ```
 
-In local development, the browser talks to Next.js. The rewrite rules in
-`taqwa-hostel-frontend/next.config.js` forward `/api/*` requests and uploaded
-payment files to FastAPI. This keeps browser requests on the frontend's origin.
-FastAPI registers its versioned routes under `/api`, so an API route such as
-`/v1/auth/login` is available as `/api/v1/auth/login`.
+All `/api/v1/*` calls from the browser are **same-origin** (no proxy to another
+server). Uploaded payment proofs are served via
+`/uploads/payments/[filename]` (or storage-backed URLs where configured).
 
-The API router is assembled in
-`taqwa-hostel-backend/app/api/v1/router.py`. Route handlers use dependencies
-for authentication and database access, then call service and model code to
-perform the relevant work. The database connection and async sessions are
-configured in `taqwa-hostel-backend/app/core/database.py`; connection settings
-come from backend configuration.
+## Repository layout (conceptual)
 
-## Main frontend areas
+| Area | Location |
+|------|-----------|
+| Marketing landing | `src/components/landing/`, `src/app/page.tsx` |
+| Taqwa public template | `src/components/Landing.tsx`, `src/app/hostels/[slug]/` |
+| Admin UI | `src/app/admin/*`, `src/components/AdminShell.tsx` |
+| Resident UI | `src/app/resident/*`, `src/components/ResidentShell.tsx` |
+| Shared UI / design tokens | `src/components/ui.tsx`, `src/components/shell.tsx`, `tailwind.config.ts` |
+| API routes | `src/app/api/v1/{auth,public,admin,resident}/...` |
+| Business logic | `src/server/services/{auth,public,admin,resident}/...` |
+| Auth & DB | `src/server/auth.ts`, `src/server/db.ts`, `src/server/envelope.ts` |
+| File uploads | `src/server/files.ts` |
+| Schema & migrations | `prisma/schema.prisma`, `prisma/migrations/` |
+| API client (browser) | `src/lib/api.ts` (localStorage session, refresh) |
 
-- **Public website:** hostel information, live seat availability, and
-  application entry points.
-- **Applications:** a prospective resident submits an application. It remains
-  pending until the admin reviews it.
-- **Login:** one login form for everyone. The backend determines the user's
-  role; the frontend sends admins to the admin portal and residents to the
-  resident portal.
-- **Admin portal:** management screens for rooms, residents, applications,
-  rent, payments, profile edits, and hostel settings.
-- **Resident portal:** the signed-in resident's room, rent cycle, payments,
-  history, and profile.
+## Main user-facing areas
 
-The shared API client is
-`taqwa-hostel-frontend/src/lib/api.ts`. It sends requests, attaches the saved
-session token for protected calls, handles token refresh, and unwraps the
-backend's standard response envelope. The frontend stores its session in
-browser local storage.
+### Public
 
-## Main backend areas
+- **`/`** — Hostel Munshi marketing (hero, product preview, features, how it
+  works, illustrative pricing, FAQs). CTAs go to `/login` or in-page anchors.
+- **`/hostels/[slug]`** — Hostel-specific public page: description, live vacant
+  seat counts per room (`GET /api/v1/public/seats/by-room`), apply links,
+  WhatsApp `wa.me` only (no WhatsApp API).
+- **`/apply`** — Application form; optional `?token=` from admin invite.
+  Creates a **pending** application; login exists only after admin approval
+  and seat assignment.
+- **`/login`** — Single login (phone + password). Role comes from the database:
+  **admin** → `/admin/dashboard`, **resident** → `/resident/home`.
 
-- `app/api/v1/public/` provides public hostel, seat-availability, and
-  application endpoints.
-- `app/api/v1/admin/` provides admin-only management endpoints.
-- `app/api/v1/resident/` provides endpoints scoped to the signed-in resident.
-- `app/services/` contains the operations and business rules used by route
-  handlers.
-- `app/schemas/` defines and validates API input and output shapes.
-- `app/models/` defines the persisted database entities.
-- `app/core/security.py` and authentication dependencies handle password/token
-  security and protected access.
-- `uploads/` stores uploaded payment screenshots; the backend serves them under
-  `/uploads`.
-- `alembic/versions/` contains database schema migrations.
+### Admin portal (`/admin/*`)
 
-API responses use an envelope with `succeed`, `status`, `message`, and `data`.
-Authentication and permissions are enforced by the backend, not by hiding
-frontend screens alone. The user's role is read from the database, and admin
-routes require admin access.
+Dashboard, rooms & buildings (portions, seats, block/unblock), residents
+(search, export CSV, extras, transfer), applications & invite links, rent
+(due/paid lists, cycles, ledger), payments (review screenshots, approve/reject/
+reverse, PDF receipts), profile edit requests, settings (rent rules, policies,
+payment accounts, audit log). Layout: dedicated sidebar shell; role verified
+via `GET /api/v1/auth/me`, not inferred from UI alone.
+
+### Resident portal (`/resident/*`)
+
+Home (room, current rent cycle, extras), pay (submit payment + proof),
+history, profile (and profile edit requests). Same auth and envelope as admin.
+
+## API and backend behaviour
+
+- **Base path:** `/api/v1/`.
+- **Envelope:** `{ succeed, status, message, data }` (see `src/server/envelope.ts`).
+- **Validation:** Zod in route handlers; business rules in services.
+- **Authorization:** Dependencies in `src/server/auth.ts` — JWT bearer, role and
+  `hostel_id` from the user row; admin and resident route trees are separate.
+- **Money:** Integer rupees in the database (no floats).
+- **Rent cycles:** Configurable duration (default 30 days) and grace days on the
+  hostel; extras affect **future** cycles after they are created.
+
+Public routes under `api/v1/public/` expose hostel metadata, seat availability,
+and application submission without leaking private resident data.
 
 ## How the main records relate
 
 ```text
 Hostel
-  └── Building
-        └── Room
-              └── Seat ───── Resident
-
-User ─────────────────────── Resident
-  └── role and login details
-
-Resident
-  ├── Extra charges
-  ├── Rent cycles
-  │     └── Payments
-  └── Profile edit requests
-
-Application ──(admin approves and assigns a seat)──> User + Resident
+  ├── Buildings
+  │     └── Portions (optional grouping)
+  │           └── Rooms
+  │                 └── Seats ───── Resident
+  ├── Users (admin / resident login)
+  ├── Residents (profile, seat, rent)
+  ├── Applications ──(approve + assign seat)──> User + Resident
+  ├── RentCycles
+  │     └── Payments (+ proof, review status, reversals)
+  ├── ExtraCharges (per resident)
+  ├── ProfileEditRequests
+  ├── HostelPaymentAccounts, policies, SettingAuditLog
+  └── ...
 ```
 
-- A **hostel** contains buildings and stores hostel-level settings, including
-  rent grace days.
-- A **building** contains rooms. A room has a type (two-, three-, or
-  four-seater), and its seats represent the available/occupied beds.
-- A **user** stores sign-in identity and role. A **resident** links that user
-  to hostel information, a seat, rent, and resident-specific details.
-- An **application** is a request to join; submitting it does not create an
-  active resident account. Admin approval and seat assignment complete
-  onboarding.
-- **Extra charges** belong to a resident. Monthly rent is the base rent plus
-  active extras. A change to extras affects a future rent cycle, not a cycle
-  that has already been created.
-- A **rent cycle** records an amount and due date for a resident. A **payment**
-  records money submitted against a cycle, along with its review status and,
-  when uploaded, payment proof.
-- A **profile edit request** lets changes requiring admin review be handled
-  separately from the resident's current profile.
+- A **seat** is vacant, occupied, or blocked; occupancy metrics are derived from
+  seat rows, not a separate spreadsheet.
+- An **application** does not create a login until approved and assigned.
+- **Payments** count toward collected rent only after admin approval (resident
+  uploads or admin-recorded cash).
 
 ## Typical workflows
 
 ### Application and onboarding
 
-1. A visitor checks public hostel information and seat counts.
-2. They submit the application form. The backend stores it with pending status.
-3. An admin reviews the application, approves or rejects it, and on approval
-   assigns a vacant seat.
-4. Approval creates the resident's account and resident record. The resident
-   can then log in.
+1. Visitor checks `/hostels/taqwa-boys-hostel` (or applies via `/apply` / invite).
+2. Application is stored as pending.
+3. Admin reviews in **Applications**, approves or rejects; on approve, assigns
+   a vacant seat (and optional extras).
+4. System creates user + resident; resident can log in.
 
 ### Rent payment
 
-1. The backend provides the resident's current rent cycle and amount.
-2. The resident submits a payment with its method, amount, and payment proof
-   for admin review.
-3. The backend stores the payment for review.
-4. The admin reviews and approves or rejects it. Approved payment is applied
-   to the rent cycle; when a cycle is fully paid, the next cycle can be created.
-5. Admin rent screens show due/paid information; reminder links open WhatsApp
-   through a `wa.me` URL. The system does not send WhatsApp messages itself.
+1. Resident sees current cycle and amount in the portal.
+2. Resident submits amount, method, and payment screenshot (size limits enforced).
+3. Admin reviews in **Payments**, approves, rejects, or reverses with reason.
+4. Approved amounts apply to the cycle; PDF receipt available where implemented.
+5. Reminder links use `wa.me`; the system does not send WhatsApp messages itself.
 
 ### Public availability
 
-The public website obtains seat counts from the public API. Those responses
-provide availability information rather than resident names or private
-resident details.
+Seat counts come from public API endpoints; responses include counts only, not
+names or phone numbers.
 
 ## Technical and operational notes
 
-- Frontend: Next.js, React, TypeScript, and Tailwind CSS.
-- Backend: FastAPI, async SQLAlchemy, and Pydantic.
-- Database: SQLite is used for local development/tests; PostgreSQL is supported
-  through the configured database URL.
-- API base path: `/api/v1/`.
-- Uploaded payment screenshots are stored by the backend and served under
-  `/uploads/`.
-- Rent cycles are based on a 30-day period in the current workflow; grace days
-  are configurable by the admin.
-- The frontend is a Progressive Web App, but its offline page does not make the
-  backend or live data available while disconnected.
-- The project is a focused hostel-management system. It does not include an
-  OTP flow, automatic WhatsApp messaging, or hotel/ERP features.
+- **Stack:** Next.js 14, React 18, TypeScript, Tailwind CSS, Prisma 6,
+  PostgreSQL (Supabase-friendly pooled `DATABASE_URL` + `DIRECT_URL`).
+- **Auth:** bcrypt password hashes; access + refresh JWTs; refresh token hash
+  stored on the user row.
+- **Files:** `UPLOAD_DIR` locally; `SUPABASE_*` for cloud storage on serverless
+  hosts.
+- **PWA:** Service worker, manifest, install prompt — offline shell only; live
+  data requires network.
+- **Out of scope:** OTP login, automated WhatsApp API, hotel/ERP modules, public
+  self-serve signup on the marketing site (accounts are provisioned per hostel).
 
-For setup and command details, see the backend
-[README](./taqwa-hostel-backend/README.md) and frontend
-[README](./taqwa-hostel-frontend/README.md).
+## Run and documentation
+
+Setup, seed admin, and environment variables are documented in
+[README.md](./README.md) (`.env.example` for `DATABASE_URL`, `JWT_SECRET_KEY`,
+`SEED_ADMIN_*`, upload/Supabase settings).
+
+**Version label:** `package.json` → `2.0.0-monostack` (UI + API in one app).

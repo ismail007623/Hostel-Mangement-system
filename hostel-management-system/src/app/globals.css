@@ -92,9 +92,8 @@ select:focus-visible {
   background: transparent;
 }
 
-/* Never allow horizontal overflow on small screens. */
-html,
-body {
+/* Horizontal overflow on `html` only — the same rule on `body` breaks `position: sticky`. */
+html {
   overflow-x: hidden;
 }
 
@@ -122,16 +121,16 @@ body {
   }
 }
 
-/* SaaS landing entrance animation */
-@keyframes landing-rise {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: none; }
+/* Landing page: keep in-page anchors clear of the sticky navbar. */
+#features,
+#how-it-works,
+#pricing,
+#faqs {
+  scroll-margin-top: 5.5rem;
 }
-.landing-rise { opacity: 0; animation: landing-rise 0.9s cubic-bezier(0.22, 0.8, 0.3, 1) forwards; }
-.landing-d1 { animation-delay: 0.07s; }
-.landing-d2 { animation-delay: 0.16s; }
-.landing-d3 { animation-delay: 0.26s; }
-.landing-d4 { animation-delay: 0.38s; }
+
 @media (prefers-reduced-motion: reduce) {
-  .landing-rise { animation: none; opacity: 1; }
+  html {
+    scroll-behavior: auto;
+  }
 }
