@@ -42,7 +42,18 @@ function rupees(n: number) {
   return `Rs ${Math.round(n).toLocaleString("en-US")}`;
 }
 
-const SIDEBAR = [
+type SidebarItem = {
+  icon: string;
+  label: string;
+  active?: boolean;
+};
+
+type SidebarSection = {
+  group: string;
+  items: SidebarItem[];
+};
+
+const SIDEBAR: SidebarSection[] = [
   { group: "OVERVIEW", items: [{ icon: "dashboard", label: "Dashboard", active: true }] },
   {
     group: "MANAGEMENT",
