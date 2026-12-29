@@ -31,14 +31,6 @@ export default function LandingMotion({ children }: { children: ReactNode }) {
         ease: "power3.out",
       });
 
-      gsap.from("[data-hero-preview]", {
-        y: 28,
-        opacity: 0,
-        duration: 0.85,
-        delay: 0.12,
-        ease: "power3.out",
-      });
-
       gsap.utils.toArray<HTMLElement>("[data-reveal]").forEach((el) => {
         gsap.from(el, {
           y: 24,

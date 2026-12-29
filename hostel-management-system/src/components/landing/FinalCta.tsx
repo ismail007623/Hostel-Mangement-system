@@ -19,7 +19,7 @@ export default function FinalCta() {
             href="/login"
             className="mt-8 inline-flex items-center gap-2.5 rounded-[14px] bg-white px-6 py-3.5 text-[15px] font-semibold text-[#0C3B2E] transition hover:bg-[#E8F5EE]"
           >
-            Get Started
+            Get started
             <Icon name="arrow-right" size={16} />
           </Link>
         </div>

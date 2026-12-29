@@ -1,55 +1,9 @@
 export const NAV_LINKS = [
+  { label: "Home", href: "#home" },
   { label: "Features", href: "#features" },
   { label: "How it works", href: "#how-it-works" },
   { label: "Pricing", href: "#pricing" },
   { label: "FAQs", href: "#faqs" },
-] as const;
-
-export const FEATURE_TABS = [
-  {
-    id: "rooms",
-    label: "Rooms & seats",
-    title: "Know which beds are filled before the day starts.",
-    body: "Buildings, portions, rooms, and seats sit in one occupancy view. Vacant, occupied, and blocked beds stay visible, so you are not counting mattresses from a notebook.",
-    points: [
-      "Create rooms with seat counts and default rent",
-      "Track AC, cooler, and geyser facilities per room",
-      "Block a seat without losing the room record",
-    ],
-  },
-  {
-    id: "residents",
-    label: "Residents",
-    title: "Every resident record stays attached to a seat.",
-    body: "Add residents directly or approve applications onto a vacant seat. Search by name, phone, or CNIC, transfer someone to another room, and keep extra charges on the same profile.",
-    points: [
-      "Invite applicants with a link, then approve or reject",
-      "Keep CNIC, guardian phone, and start date together",
-      "Export the resident list when you need a spreadsheet",
-    ],
-  },
-  {
-    id: "rent",
-    label: "Rent & payments",
-    title: "See who has paid, who is due, and what still needs review.",
-    body: "Rent cycles follow each resident’s start date. Residents can submit a payment screenshot, and only approved amounts count as collected. Cash can still be recorded by the admin.",
-    points: [
-      "Due and paid lists with base rent plus extras",
-      "WhatsApp reminder links for outstanding balances",
-      "PDF receipts after a payment is approved",
-    ],
-  },
-  {
-    id: "dashboard",
-    label: "Dashboard",
-    title: "Open the morning with occupancy and collections, not guesswork.",
-    body: "The dashboard shows residents, rooms, vacant seats, and this month’s rent position. Pending applications, payments, and profile edits stay in view so daily work does not slip.",
-    points: [
-      "Occupancy and collection figures from live records",
-      "Monthly rent collected over the last six months",
-      "Recent joins, departures, and approved payments",
-    ],
-  },
 ] as const;
 
 export const HOW_IT_WORKS = [
@@ -81,7 +35,7 @@ export const PLANS = [
     name: "Starter",
     price: 1750,
     description: "For a single hostel that needs rooms, residents, and rent in one place.",
-    cta: "Get Started",
+    cta: "Get started",
     recommended: false,
     features: [
       "Rooms, seats, and occupancy",
@@ -95,7 +49,7 @@ export const PLANS = [
     name: "Professional",
     price: 2450,
     description: "For hostels that also take applications and review resident payments.",
-    cta: "Get Started",
+    cta: "Get started",
     recommended: true,
     features: [
       "Everything in Starter",
@@ -110,7 +64,7 @@ export const PLANS = [
     name: "Business",
     price: 3230,
     description: "For operators who need the full admin trail around money and settings.",
-    cta: "Get Started",
+    cta: "Get started",
     recommended: false,
     features: [
       "Everything in Professional",

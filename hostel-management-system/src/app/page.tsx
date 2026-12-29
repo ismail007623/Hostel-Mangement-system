@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#F4F8F6] text-[#10231F]">
+    <div className="min-h-screen overflow-x-clip bg-[#F8F9F6] text-[#10231F]">
       <Navbar />
       <LandingMotion>
         <main>
