@@ -11,6 +11,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Building2,
+  CreditCard,
   FileEdit,
   FileText,
   LayoutDashboard,
@@ -61,6 +62,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     "/admin/payments": t.payments,
     "/admin/edits": t.editRequests,
     "/admin/settings": t.settings,
+    "/admin/billing": "Billing",
   };
   const title = titles[pathname] ?? t.admin;
 
@@ -73,6 +75,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     "/admin/payments": Receipt,
     "/admin/edits": FileEdit,
     "/admin/settings": Settings,
+    "/admin/billing": CreditCard,
   };
   const item = (href: string): { href: string; label: string; icon: LucideIcon } => ({
     href,
@@ -86,7 +89,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       label: "Management",
       items: [item("/admin/rooms"), item("/admin/residents"), item("/admin/applications")],
     },
-    { label: "Finance", items: [item("/admin/rent"), item("/admin/payments")] },
+    { label: "Finance", items: [item("/admin/rent"), item("/admin/payments"), item("/admin/billing")] },
     { label: "Preferences", items: [item("/admin/edits"), item("/admin/settings")] },
   ];
 

@@ -52,7 +52,7 @@ export default function Pricing() {
                 ))}
               </ul>
               <Link
-                href="/login"
+                href="/signup"
                 className={`mt-8 inline-flex h-11 items-center justify-center rounded-xl text-[14px] font-semibold transition ${
                   plan.recommended
                     ? "bg-[#087F5B] text-white hover:bg-[#076B45]"

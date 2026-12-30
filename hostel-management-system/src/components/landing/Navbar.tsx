@@ -219,7 +219,7 @@ export default function Navbar() {
             Log in
           </Link>
           <Link
-            href="/login"
+            href="/signup"
             className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#087F5B] px-4 py-2 text-[13px] font-semibold text-white transition-colors duration-200 hover:bg-[#076B45] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] focus-visible:ring-offset-2 sm:px-[18px] sm:text-[14px]"
           >
             Get started
@@ -271,7 +271,7 @@ export default function Navbar() {
             Log in
           </Link>
           <Link
-            href="/login"
+            href="/signup"
             onClick={() => setOpen(false)}
             className="mt-2 flex items-center justify-center gap-2 rounded-full bg-[#087F5B] px-6 py-2.5 text-[14px] font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#087F5B]"
           >

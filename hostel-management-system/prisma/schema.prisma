@@ -62,6 +62,8 @@ model Hostel {
   profileEdits     ProfileEditRequest[]
   auditLogs        SettingAuditLog[]
   transfers        ResidentTransfer[]
+  subscription     Subscription?
+  subscriptionPayments SubscriptionPayment[]
 
   @@map("hostels")
 }
@@ -416,4 +418,66 @@ model ResidentTransfer {
   @@index([residentId])
   @@index([hostelId])
   @@map("resident_transfers")
+}
+
+// ---- Hostel Munshi SaaS subscription (manual JazzCash/Easypaisa) ----
+// Only signup-created hostels get a Subscription row. Existing
+// hostels (Taqwa) have none and are never locked.
+
+model Subscription {
+  id               Int       @id @default(autoincrement())
+  hostelId         Int       @unique @map("hostel_id")
+  plan             String    @default("growth") @db.VarChar(20) // starter|growth|pro
+  status           String    @default("trial") @db.VarChar(20) // trial|active|past_due|expired
+  trialEndsAt      DateTime? @map("trial_ends_at") @db.Timestamptz(6)
+  currentPeriodEnd DateTime? @map("current_period_end") @db.Timestamptz(6)
+  seatLimit        Int?      @map("seat_limit") // null = unlimited (pro)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  hostel Hostel @relation(fields: [hostelId], references: [id])
+
+  @@map("subscriptions")
+}
+
+model SubscriptionPayment {
+  id             Int       @id @default(autoincrement())
+  hostelId       Int       @map("hostel_id")
+  amount         Int // integer rupees
+  method         String    @db.VarChar(20) // jazzcash|easypaisa|bank
+  transactionRef String?   @map("transaction_ref") @db.VarChar(100)
+  screenshotPath String?   @map("screenshot_path") @db.VarChar(500)
+  status         String    @default("pending") @db.VarChar(20) // pending|approved|rejected
+  remarks        String?
+  reviewedAt     DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  hostel Hostel @relation(fields: [hostelId], references: [id])
+
+  @@index([hostelId])
+  @@index([status])
+  @@map("subscription_payments")
+}
+
+model DemoRequest {
+  id         Int      @id @default(autoincrement())
+  name       String   @db.VarChar(200)
+  phone      String   @db.VarChar(20)
+  hostelName String?  @map("hostel_name") @db.VarChar(200)
+  city       String?  @db.VarChar(100)
+  seats      Int?
+  status     String   @default("new") @db.VarChar(20)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("demo_requests")
+}
+
+model PasswordResetRequest {
+  id        Int      @id @default(autoincrement())
+  phone     String   @db.VarChar(20)
+  status    String   @default("new") @db.VarChar(20) // new|done
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([phone])
+  @@map("password_reset_requests")
 }

@@ -196,3 +196,22 @@ export function formatDate(value: string | null | undefined): string {
   if (Number.isNaN(d.getTime())) return value;
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
+
+/** POST /auth/signup — new hostel owner, 14-day trial, auto-login. */
+export async function signup(input: {
+  full_name: string; phone: string; password: string; hostel_name: string;
+}): Promise<Session> {
+  const data = await api<Record<string, unknown>>("/api/v1/auth/signup", {
+    method: "POST", body: input,
+  });
+  const session: Session = {
+    accessToken: String(data.access_token),
+    refreshToken: String(data.refresh_token),
+    role: String(data.role),
+    userId: Number(data.user_id),
+    hostelId: Number(data.hostel_id),
+    fullName: String(data.full_name),
+  };
+  saveSession(session);
+  return session;
+}

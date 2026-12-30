@@ -1,30 +1,23 @@
-/* Single login page for everyone — no role choice.
-   The backend decides the role from the database and the page
-   redirects: admin -> /admin/dashboard, resident -> /resident/home.
-   A resident whose application is not approved yet has no login at
-   all, so the backend answers "Invalid phone or password" — the page
-   shows that plus the approval hint, and never invents a status. */
-
 "use client";
 
+/* Single login page for everyone — no role choice. The backend
+   decides the role from the database: admin -> /admin/dashboard,
+   resident -> /resident/home. */
+
 import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ApiError, loadSession, login } from "@/lib/api";
-import { useLang } from "@/lib/i18n";
-import { Footer, Header } from "@/components/SiteChrome";
-import { Card, ErrorBox, Field, PrimaryButton, inputCls } from "@/components/ui";
+import { ApiError, api, loadSession, login } from "@/lib/api";
+import AuthShell, { AuthButton, AuthError, AuthSuccess, authInputCls, authLabelCls } from "@/components/AuthShell";
 
 export default function LoginPage() {
-  const { t } = useLang();
   const router = useRouter();
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
-  // Already logged in (header always shows Login now): bounce straight
-  // to the right portal instead of showing the form again. Runs only
-  // on the client after mount, so it cannot cause a hydration mismatch.
   useEffect(() => {
     const existing = loadSession();
     if (existing) {
@@ -34,60 +27,65 @@ export default function LoginPage() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setError("");
-    setBusy(true);
+    setError(""); setNotice(""); setBusy(true);
     try {
       const session = await login(phone.trim(), password);
       router.push(session.role === "admin" ? "/admin/dashboard" : "/resident/home");
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        setError(`${t.wrongLogin} ${t.approvalPending}`);
+        setError("Invalid phone or password. If you applied as a resident, your login starts after the hostel admin approves you.");
       } else {
-        setError(err instanceof ApiError ? err.message : t.tryAgain);
+        setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
       }
-    } finally {
-      setBusy(false);
+    } finally { setBusy(false); }
+  }
+
+  async function forgot() {
+    setError(""); setNotice("");
+    if (!/^03\d{9}$/.test(phone.trim())) {
+      setError("Enter your mobile number above first, then tap Forgot password.");
+      return;
     }
+    setBusy(true);
+    try {
+      const data = await api<{ whatsapp: string | null }>("/api/v1/auth/forgot-password", {
+        method: "POST", body: { phone: phone.trim() },
+      });
+      setNotice(
+        data.whatsapp
+          ? `Request received. WhatsApp support at ${data.whatsapp} from this number to reset your password.`
+          : "Request received. Please WhatsApp support from this number to reset your password.",
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
+    } finally { setBusy(false); }
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <Header />
-      <main className="mx-auto flex w-full max-w-md flex-1 items-center px-4 py-10">
-        <Card className="w-full">
-          <h1 className="text-2xl font-semibold text-ink">{t.loginTitle}</h1>
-          <p className="mt-1 text-sm text-muted">{t.loginSub}</p>
-          <form onSubmit={submit} className="mt-6 grid gap-4">
-            <Field label={t.phone}>
-              <input
-                className={inputCls}
-                required
-                pattern="^03\d{9}$"
-                placeholder="0300XXXXXXX"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                autoComplete="tel"
-              />
-            </Field>
-            <Field label={t.password}>
-              <input
-                className={inputCls}
-                required
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-              />
-            </Field>
-            {error ? <ErrorBox message={error} /> : null}
-            <PrimaryButton disabled={busy}>{busy ? t.loading : t.loginButton}</PrimaryButton>
-          </form>
-          <p className="mt-4 text-xs text-muted">
-            Admin: Qari Sahib. Residents: login starts only after Qari approves your application and gives you a seat.
-          </p>
-        </Card>
-      </main>
-      <Footer />
-    </div>
+    <AuthShell
+      title="Welcome back"
+      subtitle="Login with your mobile number. Hostel owners and residents use the same login."
+      footer={<>New hostel owner? <Link href="/signup" className="font-semibold text-[#087F5B] hover:underline">Start free trial</Link></>}
+    >
+      <AuthError message={error} />
+      <AuthSuccess message={notice} />
+      <form onSubmit={submit} className="mt-6 grid gap-4">
+        <div>
+          <label className={authLabelCls} htmlFor="phone">Mobile number</label>
+          <input id="phone" className={authInputCls} inputMode="tel" autoComplete="tel"
+            placeholder="03001234567" value={phone} onChange={(e) => setPhone(e.target.value)} required />
+        </div>
+        <div>
+          <label className={authLabelCls} htmlFor="password">Password</label>
+          <input id="password" type="password" className={authInputCls} autoComplete="current-password"
+            placeholder="Your password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        </div>
+        <AuthButton busy={busy}>Login</AuthButton>
+        <button type="button" onClick={forgot} disabled={busy}
+          className="text-[14px] font-medium text-[#526560] hover:text-[#087F5B]">
+          Forgot password?
+        </button>
+      </form>
+    </AuthShell>
   );
 }

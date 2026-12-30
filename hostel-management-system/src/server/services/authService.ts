@@ -136,3 +136,77 @@ export async function changePassword(
     },
   });
 }
+
+// ---- Hostel Munshi owner signup ----
+// A new owner creates an account and becomes admin of THEIR OWN new
+// hostel only, with a 14-day trial. Residents can never self-signup;
+// they join by invite. Existing hostels are untouched.
+
+export const signupRequestSchema = z.object({
+  full_name: z.string().trim().min(2).max(200),
+  phone: z.string().trim().regex(PHONE_PATTERN),
+  password: z.string().min(8).max(128),
+  hostel_name: z.string().trim().min(2).max(200),
+});
+
+function slugify(name: string): string {
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return base || "hostel";
+}
+
+export async function signupOwner(
+  input: z.infer<typeof signupRequestSchema>,
+): Promise<TokenResponse & { hostel_slug: string }> {
+  validateNewPassword(input.password);
+  const existing = await prisma.user.findUnique({ where: { phone: input.phone } });
+  if (existing) {
+    throw new ApiError(400, "This phone number already has an account, please login");
+  }
+  const passwordHash = await hashPassword(input.password);
+
+  // Unique-ify slug and display name (both are unique in schema).
+  let slug = slugify(input.hostel_name);
+  let name = input.hostel_name;
+  for (let n = 2; ; n++) {
+    const clash = await prisma.hostel.findFirst({
+      where: { OR: [{ slug }, { name }] },
+      select: { id: true },
+    });
+    if (!clash) break;
+    slug = `${slugify(input.hostel_name)}-${n}`;
+    name = `${input.hostel_name} (${n})`;
+  }
+
+  const trialEndsAt = new Date(Date.now() + 14 * 86400000);
+  const user = await prisma.$transaction(async (tx) => {
+    const hostel = await tx.hostel.create({
+      data: { name, slug, contactPhone: input.phone, whatsappNumber: input.phone },
+    });
+    await tx.subscription.create({
+      data: {
+        hostelId: hostel.id, plan: "growth", status: "trial",
+        trialEndsAt, seatLimit: 120,
+      },
+    });
+    return tx.user.create({
+      data: {
+        hostelId: hostel.id, role: "admin", fullName: input.full_name,
+        phone: input.phone, passwordHash,
+      },
+    });
+  });
+  const tokens = await issueTokens(user);
+  return { ...tokens, hostel_slug: slug };
+}
+
+export const forgotPasswordSchema = z.object({
+  phone: z.string().trim().regex(PHONE_PATTERN),
+});
+
+/**
+ * No email/SMS OTP in the POC: record the request and tell the user
+ * to WhatsApp support. Never reveals whether the phone exists.
+ */
+export async function requestPasswordReset(phone: string): Promise<void> {
+  await prisma.passwordResetRequest.create({ data: { phone } });
+}

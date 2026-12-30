@@ -53,14 +53,14 @@ export default function Hero() {
 
           <div data-hero className="mt-8 flex flex-wrap items-center gap-3">
             <Link
-              href="/login"
+              href="/signup"
               className="inline-flex h-12 items-center gap-2 rounded-[12px] bg-[#087F5B] px-6 text-[15px] font-semibold leading-none text-white shadow-[0_8px_18px_-8px_rgba(8,127,91,0.55)] transition hover:bg-[#076B45]"
             >
               Get started
               <Icon name="arrow-right" size={16} invert />
             </Link>
             <a
-              href="#how-it-works"
+              href="/book-demo"
               className="inline-flex h-12 items-center gap-2.5 rounded-[12px] border border-[#C9D6CF] bg-transparent px-5 text-[15px] font-semibold leading-none text-[#10231F] transition hover:border-[#087F5B] hover:bg-[#F8F9F6]"
             >
               <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full border border-[#C9D6CF]">
