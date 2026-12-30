@@ -1,31 +1,77 @@
+import {
+  ArrowRight,
+  BadgeCheck,
+  Banknote,
+  Bell,
+  Building2,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleUserRound,
+  Clock,
+  Coins,
+  FileText,
+  FolderKanban,
+  HelpCircle,
+  House,
+  LayoutDashboard,
+  Layers,
+  LifeBuoy,
+  Settings,
+  Shield,
+  Tag,
+  Users,
+  Wallet,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+
 type IconProps = {
-  /** File name in public/images/icons without extension, e.g. "dashboard" */
   name: string;
   size?: number;
   label?: string;
   className?: string;
-  /** Render the icon in white (for dark backgrounds) */
   invert?: boolean;
 };
 
-/** Reusable landing-page icon. Icons live in public/images/icons/*.png */
+const ICONS: Record<string, LucideIcon> = {
+  "arrow-right": ArrowRight,
+  "book-demo": FileText,
+  "prevent-revenue-loss": Shield,
+  "save-time": Clock,
+  "stay-organized": FolderKanban,
+  admin: CircleUserRound,
+  approved: BadgeCheck,
+  check: Check,
+  "chevron-down": ChevronDown,
+  "chevron-right": ChevronRight,
+  coins: Coins,
+  dashboard: LayoutDashboard,
+  faq: HelpCircle,
+  "hostel-logo": House,
+  layers: Layers,
+  lightning: Zap,
+  notifications: Bell,
+  payments: Banknote,
+  pricing: Tag,
+  rent: Wallet,
+  reports: FileText,
+  residents: Users,
+  rooms: Building2,
+  settings: Settings,
+  support: LifeBuoy,
+};
+
 export default function Icon({ name, size = 20, label, className = "", invert = false }: IconProps) {
+  const Glyph = ICONS[name] ?? FileText;
+
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={`/images/icons/${name}.png`}
-      alt={label ?? ""}
+    <Glyph
       aria-hidden={label ? undefined : true}
-      width={size}
-      height={size}
-      className={className}
-      style={{
-        width: size,
-        height: size,
-        objectFit: "contain",
-        flex: "none",
-        ...(invert ? { filter: "brightness(0) invert(1)" } : {}),
-      }}
+      aria-label={label}
+      className={`shrink-0 ${invert ? "text-white" : "text-[#087F5B]"} ${className}`}
+      size={size}
+      strokeWidth={2.25}
     />
   );
 }
