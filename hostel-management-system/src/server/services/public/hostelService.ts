@@ -3,7 +3,8 @@ import { prisma } from "@/server/db";
 import { ApiError } from "@/server/envelope";
 import { hashPassword } from "@/server/auth";
 import { parseDate, toISODate } from "@/server/dates";
-import { CNIC_PATTERN, PHONE_PATTERN } from "@/server/services/authService";
+import { CNIC_PATTERN } from "@/server/services/authService";
+import { phoneSchema } from "@/lib/phone";
 
 // Public hostel logic: info and vacant-seat counts only.
 // Ported 1:1 from app/services/public/hostel_service.py.
@@ -137,8 +138,8 @@ export async function getVacantSeatsByRoom() {
 export const onboardingRequestSchema = z.object({
   full_name: z.string().min(3).max(200),
   father_name: z.string().min(3).max(200),
-  phone: z.string().regex(PHONE_PATTERN),
-  guardian_phone: z.string().regex(PHONE_PATTERN),
+  phone: phoneSchema,
+  guardian_phone: phoneSchema,
   cnic_number: z.string().regex(CNIC_PATTERN),
   password: z.string().min(6).max(100),
   start_date: z

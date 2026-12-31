@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { User } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { ApiError } from "@/server/envelope";
+import { phoneSchema } from "@/lib/phone";
 import {
   createAccessToken,
   createRefreshToken,
@@ -20,8 +21,8 @@ export const PHONE_PATTERN = /^03\d{9}$/;
 export const CNIC_PATTERN = /^\d{5}-\d{7}-\d$/;
 
 export const loginRequestSchema = z.object({
-  phone: z.string().regex(PHONE_PATTERN),
-  password: z.string().min(6).max(100),
+  phone: phoneSchema,
+  password: z.string().min(6, "Enter your password").max(100),
 });
 
 export const refreshRequestSchema = z.object({
@@ -143,10 +144,10 @@ export async function changePassword(
 // they join by invite. Existing hostels are untouched.
 
 export const signupRequestSchema = z.object({
-  full_name: z.string().trim().min(2).max(200),
-  phone: z.string().trim().regex(PHONE_PATTERN),
-  password: z.string().min(8).max(128),
-  hostel_name: z.string().trim().min(2).max(200),
+  full_name: z.string().trim().min(2, "Enter your name").max(200),
+  phone: phoneSchema,
+  password: z.string().min(8, "Password must be at least 8 characters").max(128),
+  hostel_name: z.string().trim().min(2, "Enter your hostel name").max(200),
 });
 
 function slugify(name: string): string {
@@ -200,7 +201,7 @@ export async function signupOwner(
 }
 
 export const forgotPasswordSchema = z.object({
-  phone: z.string().trim().regex(PHONE_PATTERN),
+  phone: phoneSchema,
 });
 
 /**

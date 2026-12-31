@@ -11,6 +11,9 @@ export interface ResidentRow {
   next_due_date: string;
   status: string;
   seat_id: number | null;
+  building_name?: string | null;
+  room_number?: string | null;
+  seat_label?: string | null;
 }
 
 export interface Building {
@@ -80,8 +83,7 @@ export function formatAccommodation(loc?: SeatLocation | null): string {
 
 /** Mask phone to 03XXXXXXXXX digits only. */
 export function maskPhone(raw: string): string {
-  const digits = raw.replace(/\D/g, "").slice(0, 11);
-  return digits;
+  return raw.replace(/[^\d+]/g, "").replace(/(?!^)\+/g, "").slice(0, 13);
 }
 
 /** Mask CNIC as 12345-1234567-1 while typing. */

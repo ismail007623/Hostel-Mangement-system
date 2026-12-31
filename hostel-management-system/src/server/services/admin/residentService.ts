@@ -10,6 +10,7 @@ import { hashPassword } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { nextDueDate, parseDate, toISODate, today } from "@/server/dates";
 import { ApiError } from "@/server/envelope";
+import { phoneSchema } from "@/lib/phone";
 import {
   activeExtrasTotal,
   createExtrasForResident,
@@ -44,8 +45,8 @@ const dateInput = z
 export const residentCreateSchema = z.object({
   full_name: z.string().min(3).max(200),
   father_name: z.string().min(3).max(200),
-  phone: z.string().regex(PHONE_PATTERN),
-  guardian_phone: z.string().regex(PHONE_PATTERN),
+  phone: phoneSchema,
+  guardian_phone: phoneSchema,
   cnic_number: z.string().regex(CNIC_PATTERN),
   password: z.string().min(6).max(100),
   start_date: dateInput,
@@ -58,8 +59,8 @@ export const residentCreateSchema = z.object({
 export const residentUpdateSchema = z.object({
   full_name: z.string().min(3).max(200),
   father_name: z.string().min(3).max(200),
-  phone: z.string().regex(PHONE_PATTERN),
-  guardian_phone: z.string().regex(PHONE_PATTERN),
+  phone: phoneSchema,
+  guardian_phone: phoneSchema,
   cnic_number: z.string().regex(CNIC_PATTERN),
   password: z.string().min(6).max(100).nullish(),
   start_date: dateInput,
@@ -73,15 +74,15 @@ export const residentTransferSchema = z.object({
 });
 
 export const inviteCreateSchema = z.object({
-  phone: z.string().regex(PHONE_PATTERN),
+  phone: phoneSchema,
   full_name: z.string().max(200).nullish(),
 });
 
 export const onboardingRequestSchema = z.object({
   full_name: z.string().min(3).max(200),
   father_name: z.string().min(3).max(200),
-  phone: z.string().regex(PHONE_PATTERN),
-  guardian_phone: z.string().regex(PHONE_PATTERN),
+  phone: phoneSchema,
+  guardian_phone: phoneSchema,
   cnic_number: z.string().regex(CNIC_PATTERN),
   password: z.string().min(6).max(100),
   start_date: dateInput,
@@ -256,7 +257,14 @@ async function summary(db: DbClient, hostelId: number, resident: Resident) {
     next_due_date: toISODate(due),
     status: resident.status,
     seat_id: resident.seatId,
+    ...(await seatSummaryFields(db, resident.seatId)),
   };
+}
+
+async function seatSummaryFields(db: DbClient, seatId: number | null) {
+  if (!seatId) return { building_name: null, room_number: null, seat_label: null };
+  const [building, room, seat] = await seatLocation(db, seatId);
+  return { building_name: building, room_number: room, seat_label: seat };
 }
 
 /**

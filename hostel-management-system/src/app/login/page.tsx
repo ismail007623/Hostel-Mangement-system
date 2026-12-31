@@ -8,7 +8,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ApiError, api, loadSession, login } from "@/lib/api";
-import AuthShell, { AuthButton, AuthError, AuthSuccess, authInputCls, authLabelCls } from "@/components/AuthShell";
+import AuthShell, { AuthButton, AuthError, AuthFieldError, AuthSuccess, authInputCls, authInputErrorCls, authLabelCls } from "@/components/AuthShell";
+import { normalizePhone, PHONE_MESSAGE } from "@/lib/phone";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -17,6 +18,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const existing = loadSession();
@@ -27,13 +29,28 @@ export default function LoginPage() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setError(""); setNotice(""); setBusy(true);
+    setError(""); setNotice("");
+    const errors: Record<string, string> = {};
+    const normalized = normalizePhone(phone);
+    if (!normalized) errors.phone = PHONE_MESSAGE;
+    if (!password) errors.password = "Enter your password";
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) {
+      document.getElementById(errors.phone ? "phone" : "password")?.focus();
+      return;
+    }
+    setBusy(true);
     try {
-      const session = await login(phone.trim(), password);
+      const session = await login(normalized as string, password);
       router.push(session.role === "admin" ? "/admin/dashboard" : "/resident/home");
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setError("Invalid phone or password. If you applied as a resident, your login starts after the hostel admin approves you.");
+      } else if (err instanceof ApiError && err.fieldErrors.length) {
+        const mapped: Record<string, string> = {};
+        for (const fe of err.fieldErrors) mapped[fe.field] = fe.message;
+        setFieldErrors(mapped);
+        document.getElementById(mapped.phone ? "phone" : "password")?.focus();
       } else {
         setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
       }
@@ -42,14 +59,16 @@ export default function LoginPage() {
 
   async function forgot() {
     setError(""); setNotice("");
-    if (!/^03\d{9}$/.test(phone.trim())) {
-      setError("Enter your mobile number above first, then tap Forgot password.");
+    const normalized = normalizePhone(phone);
+    if (!normalized) {
+      setFieldErrors({ phone: PHONE_MESSAGE });
+      document.getElementById("phone")?.focus();
       return;
     }
     setBusy(true);
     try {
       const data = await api<{ whatsapp: string | null }>("/api/v1/auth/forgot-password", {
-        method: "POST", body: { phone: phone.trim() },
+        method: "POST", body: { phone: normalized },
       });
       setNotice(
         data.whatsapp
@@ -69,16 +88,18 @@ export default function LoginPage() {
     >
       <AuthError message={error} />
       <AuthSuccess message={notice} />
-      <form onSubmit={submit} className="mt-6 grid gap-4">
+      <form onSubmit={submit} className="mt-6 grid gap-4" noValidate>
         <div>
           <label className={authLabelCls} htmlFor="phone">Mobile number</label>
-          <input id="phone" className={authInputCls} inputMode="tel" autoComplete="tel"
-            placeholder="03001234567" value={phone} onChange={(e) => setPhone(e.target.value)} required />
+          <input id="phone" className={fieldErrors.phone ? authInputErrorCls : authInputCls} aria-invalid={!!fieldErrors.phone} inputMode="tel" autoComplete="tel"
+            placeholder="03001234567 or +923001234567" value={phone} onChange={(e) => { setPhone(e.target.value); setFieldErrors((p) => ({ ...p, phone: "" })); }} />
+          <AuthFieldError message={fieldErrors.phone} />
         </div>
         <div>
           <label className={authLabelCls} htmlFor="password">Password</label>
-          <input id="password" type="password" className={authInputCls} autoComplete="current-password"
-            placeholder="Your password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <input id="password" type="password" className={fieldErrors.password ? authInputErrorCls : authInputCls} aria-invalid={!!fieldErrors.password} autoComplete="current-password"
+            placeholder="Your password" value={password} onChange={(e) => { setPassword(e.target.value); setFieldErrors((p) => ({ ...p, password: "" })); }} />
+          <AuthFieldError message={fieldErrors.password} />
         </div>
         <AuthButton busy={busy}>Login</AuthButton>
         <button type="button" onClick={forgot} disabled={busy}

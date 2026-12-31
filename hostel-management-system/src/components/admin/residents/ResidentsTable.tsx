@@ -19,6 +19,17 @@ import { RecordCard, RecordCardMeta, RecordCardRow, RecordCardTitle } from "@/co
 import { ResidentActions } from "./ResidentActions";
 import { formatAccommodation, initials, type ResidentRow, type SeatLocation } from "./types";
 
+function accommodation(r: ResidentRow, loc?: SeatLocation): string {
+  if (loc) return formatAccommodation(loc);
+  // Fallback to fields on the row itself (seat lookup may not have loaded).
+  const parts = [
+    r.building_name ?? "",
+    r.room_number ? `Room ${r.room_number}` : "",
+    r.seat_label ?? "",
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : "—";
+}
+
 export function ResidentsTable({
   loading,
   rows,
@@ -112,7 +123,7 @@ export function ResidentsTable({
                     </TableCell>
                     <TableCell className="whitespace-nowrap py-2.5 text-sm">{r.phone}</TableCell>
                     <TableCell className="max-w-[220px] break-words py-2.5 text-sm text-ink">
-                      {formatAccommodation(loc)}
+                      {accommodation(r, loc)}
                     </TableCell>
                     <TableCell className="py-2.5">
                       <span className="block text-sm font-semibold tabular-nums text-ink">{formatRs(totalRent)}/mo</span>
@@ -173,7 +184,7 @@ export function ResidentsTable({
               </div>
               <StatusPill status={r.status} />
             </div>
-            <RecordCardRow label="Room" value={formatAccommodation(loc)} />
+            <RecordCardRow label="Room" value={accommodation(r, loc)} />
             <RecordCardRow label="Rent" value={`${formatRs(totalRent)}/mo`} emphasize />
             <RecordCardRow label="Due" value={formatDate(r.next_due_date)} />
           </RecordCard>

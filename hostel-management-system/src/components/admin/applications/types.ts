@@ -58,7 +58,7 @@ export const PAGE_SIZE = 10;
 export const PHONE_RE = /^03\d{9}$/;
 
 export function maskPhone(raw: string): string {
-  return raw.replace(/\D/g, "").slice(0, 11);
+  return raw.replace(/[^\d+]/g, "").replace(/(?!^)\+/g, "").slice(0, 13);
 }
 
 export function initials(name: string): string {

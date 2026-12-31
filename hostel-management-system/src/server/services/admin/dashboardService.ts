@@ -221,8 +221,10 @@ export async function getDashboard(hostelId: number): Promise<DashboardResponse>
   const overdue = intValue(rentSummary.overdue);
   const pending = Math.max(0, outstanding - overdue);
 
+  // Invite placeholders (cnicNumber "") are not real applications;
+  // listApplications excludes them, so the count must too.
   const pendingApplicationsCount = await prisma.application.count({
-    where: { hostelId, status: "pending" },
+    where: { hostelId, status: "pending", cnicNumber: { not: "" } },
   });
   const pendingPaymentsCount = await prisma.payment.count({
     where: { hostelId, status: "pending" },

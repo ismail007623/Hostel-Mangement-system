@@ -17,7 +17,6 @@ import {
 } from "@/components/ui";
 import {
   CNIC_RE,
-  PHONE_RE,
   maskCnic,
   maskPhone,
   type Building,
@@ -25,6 +24,7 @@ import {
   type Seat,
   type SeatLocation,
 } from "./types";
+import { isValidPhone, PHONE_MESSAGE } from "@/lib/phone";
 
 export function EditResidentModal({
   person,
@@ -117,8 +117,8 @@ export function EditResidentModal({
     const e: Record<string, string> = {};
     if (fullName.trim().length < 3) e.full_name = "Enter the full name (at least 3 letters).";
     if (fatherName.trim().length < 3) e.father_name = "Enter the father name (at least 3 letters).";
-    if (!PHONE_RE.test(phone.trim())) e.phone = "Phone must be 03XXXXXXXXX (11 digits).";
-    if (!PHONE_RE.test(guardianPhone.trim())) e.guardian_phone = "Guardian phone must be 03XXXXXXXXX.";
+    if (!isValidPhone(phone)) e.phone = PHONE_MESSAGE;
+    if (!isValidPhone(guardianPhone)) e.guardian_phone = PHONE_MESSAGE;
     if (!CNIC_RE.test(cnic.trim())) e.cnic = "CNIC must be 12345-1234567-1.";
     if (password && password.length < 6) e.password = "Password must be at least 6 characters.";
     if (!startDate) e.start_date = "Pick a joining date.";

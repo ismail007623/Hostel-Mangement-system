@@ -20,7 +20,6 @@ import {
 import {
   CNIC_RE,
   EMPTY_FORM,
-  PHONE_RE,
   WIZARD_STEPS,
   maskCnic,
   maskPhone,
@@ -28,6 +27,7 @@ import {
   type RoomEx,
   type Seat,
 } from "./types";
+import { isValidPhone, PHONE_MESSAGE } from "@/lib/phone";
 
 export function AddResidentWizard({
   buildings,
@@ -133,10 +133,9 @@ export function AddResidentWizard({
       case "father_name":
         return snapshot.father_name.trim().length < 3 ? "Enter the father name (at least 3 letters)." : "";
       case "phone":
-        return !PHONE_RE.test(snapshot.phone.trim()) ? "Phone must be 03XXXXXXXXX (11 digits)." : "";
+        return !isValidPhone(snapshot.phone) ? PHONE_MESSAGE : "";
       case "guardian_phone":
-        return !PHONE_RE.test(snapshot.guardian_phone.trim())
-          ? "Guardian phone must be 03XXXXXXXXX (11 digits)."
+        return !isValidPhone(snapshot.guardian_phone) ? PHONE_MESSAGE
           : "";
       case "cnic_number":
         return !CNIC_RE.test(snapshot.cnic_number.trim()) ? "CNIC must be 12345-1234567-1." : "";

@@ -244,7 +244,10 @@ export default function AdminApplicationsPage() {
 
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(inviteLink);
+      const full = inviteLink.startsWith("http")
+        ? inviteLink
+        : `${window.location.origin}${inviteLink}`;
+      await navigator.clipboard.writeText(full);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {

@@ -50,7 +50,7 @@ export function RentStats({
         icon={CalendarClock}
         label="Overdue rent"
         value={formatRs(summary?.overdue ?? 0)}
-        sub={`${summary?.overdue_cycles_count ?? 0} cycles past deadline`}
+        sub={`${summary?.overdue_cycles_count ?? 0} cycles past due date + grace`}
         tone="danger"
         onClick={() => onFilter("overdue")}
       />

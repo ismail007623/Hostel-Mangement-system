@@ -421,6 +421,12 @@ export async function getRentSummary(hostelId: number, dateFrom: Date, dateTo: D
     collected += c.paidAmount;
     outstanding += remaining;
     residentIds.add(c.residentId);
+  }
+  // Overdue is not period-scoped: a cycle that started last month and
+  // passed due date + grace days must still show as overdue today.
+  const allCycles = await prisma.rentCycle.findMany({ where: { hostelId } });
+  for (const c of allCycles) {
+    const remaining = remainingAmount(c, await adjustmentsTotal(c.id));
     if (remaining > 0 && timingStatus(c, grace) === "overdue") {
       overdue += remaining;
       overdueCycles += 1;

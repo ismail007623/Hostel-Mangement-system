@@ -56,7 +56,7 @@ export function FinancialOverview({
     },
     {
       key: "overdue",
-      label: "Overdue Rent",
+      label: "Overdue Rent (after grace)",
       value: formatRs(overdue),
       icon: AlertCircle,
       valueClass: overdue > 0 ? "text-danger" : "text-ink",

@@ -47,6 +47,14 @@ export default function AuthShell({
 export const authInputCls =
   "w-full rounded-xl border border-[#CFE3D6] bg-white px-4 py-3 text-[15px] text-[#10231F] outline-none transition placeholder:text-[#93A69B] focus:border-[#087F5B] focus:ring-2 focus:ring-[#087F5B]/20";
 
+export const authInputErrorCls =
+  "w-full rounded-xl border border-red-400 bg-red-50/40 px-4 py-3 text-[15px] text-[#10231F] outline-none transition placeholder:text-[#93A69B] focus:border-red-500 focus:ring-2 focus:ring-red-500/20";
+
+export function AuthFieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return <p className="mt-1.5 text-[13px] font-medium text-red-600">{message}</p>;
+}
+
 export const authLabelCls = "mb-1.5 block text-[13.5px] font-semibold text-[#10231F]";
 
 export function AuthError({ message }: { message: string }) {

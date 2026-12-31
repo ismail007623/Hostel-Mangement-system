@@ -11,11 +11,15 @@ export interface Envelope<T> {
   data: T;
 }
 
+export interface FieldError { field: string; message: string }
+
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  fieldErrors: FieldError[];
+  constructor(message: string, status: number, fieldErrors: FieldError[] = []) {
     super(message);
     this.status = status;
+    this.fieldErrors = fieldErrors;
   }
 }
 
@@ -117,7 +121,8 @@ export async function api<T>(
     throw new ApiError(FALLBACK_MESSAGE, res.status);
   }
   if (!res.ok || !body.succeed) {
-    throw new ApiError(body.message || FALLBACK_MESSAGE, res.status);
+    const errs = (body.data as { errors?: FieldError[] } | null)?.errors;
+    throw new ApiError(body.message || FALLBACK_MESSAGE, res.status, Array.isArray(errs) ? errs : []);
   }
   return body.data;
 }

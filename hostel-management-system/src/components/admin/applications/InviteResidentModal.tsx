@@ -4,7 +4,8 @@ import { type FormEvent } from "react";
 import { Check, Copy, Link2, MessageCircle, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { formatDate } from "@/lib/api";
 import { Button, ErrorBox, Input, Loading, Modal } from "@/components/ui";
-import { maskPhone, PHONE_RE, type Invite } from "./types";
+import { maskPhone, type Invite } from "./types";
+import { isValidPhone, PHONE_MESSAGE } from "@/lib/phone";
 
 export function InviteResidentModal({
   phone,
@@ -45,8 +46,13 @@ export function InviteResidentModal({
   onRegenerate: (id: number) => void;
   onRevoke: (id: number) => void;
 }) {
-  const waShareHref = link
-    ? `https://wa.me/?text=${encodeURIComponent(`Your hostel invite link: ${link}`)}`
+  const fullLink = link
+    ? link.startsWith("http")
+      ? link
+      : `${typeof window !== "undefined" ? window.location.origin : ""}${link}`
+    : "";
+  const waShareHref = fullLink
+    ? `https://wa.me/?text=${encodeURIComponent(`Your hostel invite link: ${fullLink}`)}`
     : "";
 
   return (
@@ -82,7 +88,7 @@ export function InviteResidentModal({
           <div className="grid gap-3">
             <div className="flex items-start gap-2 rounded-card border border-line bg-page px-3 py-2.5">
               <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden />
-              <p className="min-w-0 break-all text-sm font-medium text-ink">{link}</p>
+              <p className="min-w-0 break-all text-sm font-medium text-ink">{fullLink}</p>
             </div>
             {createdAt || expiresAt ? (
               <p className="text-xs text-muted">
@@ -114,7 +120,7 @@ export function InviteResidentModal({
               label="Phone number"
               required
               inputMode="tel"
-              placeholder="03XXXXXXXXX"
+              placeholder="03001234567 or +923001234567"
               value={phone}
               onChange={(e) => onPhone(maskPhone(e.target.value))}
               error={phoneError}
@@ -172,6 +178,6 @@ export function InviteResidentModal({
 }
 
 export function validateInvitePhone(phone: string): string {
-  if (!PHONE_RE.test(phone.trim())) return "Phone must be 03XXXXXXXXX (11 digits).";
+  if (!isValidPhone(phone)) return PHONE_MESSAGE;
   return "";
 }
