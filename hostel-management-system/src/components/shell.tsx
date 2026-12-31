@@ -42,6 +42,8 @@ export interface ShellNavItem {
   href: string;
   label: string;
   icon: LucideIcon;
+  /** Named in the nav with a Coming Soon badge; not a usable page yet. */
+  comingSoon?: boolean;
 }
 
 export interface ShellNavGroup {
@@ -116,8 +118,31 @@ function SidebarContent({
             )}
             <ul className="grid gap-0.5">
               {group.items.map((item) => {
-                const active = pathname === item.href;
+                const active = !item.comingSoon && pathname === item.href;
                 const Icon = item.icon;
+                if (item.comingSoon) {
+                  return (
+                    <li key={item.href}>
+                      <span
+                        aria-disabled="true"
+                        title={collapsed ? `${item.label} — Coming Soon` : undefined}
+                        className={`flex cursor-not-allowed items-center rounded-lg text-sm font-semibold text-muted ${
+                          collapsed ? "justify-center px-2 py-2.5" : "gap-2.5 px-3 py-2.5"
+                        }`}
+                      >
+                        <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
+                        {!collapsed ? (
+                          <>
+                            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                            <span className="shrink-0 rounded-full bg-active px-1.5 py-0.5 text-[10px] font-semibold text-brand">
+                              Coming Soon
+                            </span>
+                          </>
+                        ) : null}
+                      </span>
+                    </li>
+                  );
+                }
                 return (
                   <li key={item.href}>
                     <Link

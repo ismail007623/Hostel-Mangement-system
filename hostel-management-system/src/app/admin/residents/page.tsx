@@ -54,7 +54,6 @@ function AdminResidentsPageContent() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
-  const [buildingFilter, setBuildingFilter] = useState("");
   const [roomFilter, setRoomFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [person, setPerson] = useState<PersonCardData | null>(null);
@@ -65,7 +64,6 @@ function AdminResidentsPageContent() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [showWizard, setShowWizard] = useState(false);
-  const [buildings, setBuildings] = useState<Building[]>([]);
   const [allRooms, setAllRooms] = useState<RoomEx[]>([]);
   const [seatsByRoom, setSeatsByRoom] = useState<Record<number, Seat[]>>({});
   const [seatMap, setSeatMap] = useState<Record<number, SeatLocation>>({});
@@ -92,7 +90,6 @@ function AdminResidentsPageContent() {
     try {
       const b = await api<Page<Building>>("/api/v1/admin/buildings?page=1&page_size=100", { auth: true });
       const list = unwrapPage(b);
-      setBuildings(list);
       const roomLists = await Promise.all(
         list.map((bd) =>
           api<Page<Room>>(`/api/v1/admin/buildings/${bd.id}/rooms?page=1&page_size=100`, { auth: true })
@@ -140,28 +137,23 @@ function AdminResidentsPageContent() {
     buildLookup();
   }, [buildLookup]);
 
-  const roomsForFilter = useMemo(
-    () => (buildingFilter ? allRooms.filter((r) => r.buildingId === Number(buildingFilter)) : allRooms),
-    [allRooms, buildingFilter],
-  );
+  const roomsForFilter = allRooms;
 
   const filtered = useMemo(
     () =>
       rows.filter((r) => {
         const loc = r.seat_id != null ? seatMap[r.seat_id] : undefined;
-        if (buildingFilter && loc?.buildingId !== Number(buildingFilter)) return false;
         if (roomFilter && loc?.roomId !== Number(roomFilter)) return false;
         if (statusFilter && r.status !== statusFilter) return false;
         return true;
       }),
-    [rows, seatMap, buildingFilter, roomFilter, statusFilter],
+    [rows, seatMap, roomFilter, statusFilter],
   );
 
   /** Status counts from the current loaded page (before status pill filter). */
   const statusCounts = useMemo(() => {
     const base = rows.filter((r) => {
       const loc = r.seat_id != null ? seatMap[r.seat_id] : undefined;
-      if (buildingFilter && loc?.buildingId !== Number(buildingFilter)) return false;
       if (roomFilter && loc?.roomId !== Number(roomFilter)) return false;
       return true;
     });
@@ -170,14 +162,13 @@ function AdminResidentsPageContent() {
     return Array.from(map.entries())
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([status, count]) => ({ status, count }));
-  }, [rows, seatMap, buildingFilter, roomFilter]);
+  }, [rows, seatMap, roomFilter]);
 
-  const filtersActive = Boolean(search || buildingFilter || roomFilter || statusFilter);
+  const filtersActive = Boolean(search || roomFilter || statusFilter);
 
   function clearFilters() {
     setSearch("");
     setSearchInput("");
-    setBuildingFilter("");
     setRoomFilter("");
     setStatusFilter("");
     router.replace("/admin/residents");
@@ -259,16 +250,10 @@ function AdminResidentsPageContent() {
         searchInput={searchInput}
         onSearchInput={setSearchInput}
         onSearchSubmit={submitSearch}
-        buildings={buildings}
         roomsForFilter={roomsForFilter}
-        buildingFilter={buildingFilter}
         roomFilter={roomFilter}
         statusFilter={statusFilter}
         statusCounts={statusCounts}
-        onBuilding={(v) => {
-          setBuildingFilter(v);
-          setRoomFilter("");
-        }}
         onRoom={setRoomFilter}
         onStatus={setStatusFilter}
         filtersActive={filtersActive}
@@ -303,7 +288,6 @@ function AdminResidentsPageContent() {
       {editing ? (
         <EditResidentModal
           person={editing}
-          buildings={buildings}
           allRooms={allRooms}
           seatsByRoom={seatsByRoom}
           seatMap={seatMap}
@@ -317,7 +301,6 @@ function AdminResidentsPageContent() {
 
       {showWizard ? (
         <AddResidentWizard
-          buildings={buildings}
           allRooms={allRooms}
           seatsByRoom={seatsByRoom}
           onClose={() => setShowWizard(false)}

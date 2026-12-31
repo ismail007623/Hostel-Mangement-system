@@ -67,13 +67,12 @@ export function ResidentDetailsModal({
         <div role="tabpanel" className="grid gap-3">
           {tab === "overview" ? (
             <>
-              {(person.building_name || person.room_number || person.seat_label) && (
+              {(person.room_number || person.seat_label) && (
                 <section className="rounded-card border border-line bg-white p-3.5">
                   <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
                     Accommodation
                   </h3>
                   <AccomChips
-                    building={person.building_name ?? undefined}
                     room={person.room_number ?? undefined}
                     seat={person.seat_label ?? undefined}
                     variant="tiles"

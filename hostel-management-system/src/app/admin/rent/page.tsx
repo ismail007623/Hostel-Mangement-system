@@ -20,6 +20,7 @@ import { RentToolbar } from "@/components/admin/rent/RentToolbar";
 import { RentTable } from "@/components/admin/rent/RentTable";
 import { RentLedgerModal } from "@/components/admin/rent/RentLedgerModal";
 import { RecordPaymentModal } from "@/components/admin/rent/RecordPaymentModal";
+import { ONLINE_METHODS, proofError } from "@/components/admin/payments/ProofUploadField";
 import { WhatsAppReminderModal } from "@/components/admin/rent/WhatsAppReminderModal";
 import {
   PAGE_SIZE,
@@ -46,7 +47,6 @@ function AdminRentPageContent() {
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState("");
-  const [building, setBuilding] = useState("all");
   const [room, setRoom] = useState("all");
   const [rentFilter, setRentFilter] = useState<RentFilter>(() => {
     const s = searchParams.get("status");
@@ -75,6 +75,7 @@ function AdminRentPageContent() {
   const [recordDate, setRecordDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [recordBusy, setRecordBusy] = useState(false);
   const [recordError, setRecordError] = useState("");
+  const [recordProof, setRecordProof] = useState<File | null>(null);
   const [person, setPerson] = useState<PersonCardData | null>(null);
   const [personExtras, setPersonExtras] = useState<ExtraCharge[]>([]);
 
@@ -129,27 +130,15 @@ function AdminRentPageContent() {
 
   function clearFilters() {
     setSearch("");
-    setBuilding("all");
     setRoom("all");
     setResidentStatus("all");
     changeRentFilter("all");
   }
 
-  const buildings = useMemo(
-    () => Array.from(new Set(rows.map((r) => r.building_name).filter((b): b is string => Boolean(b)))).sort(),
-    [rows],
-  );
   const rooms = useMemo(
     () =>
-      Array.from(
-        new Set(
-          rows
-            .filter((r) => building === "all" || r.building_name === building)
-            .map((r) => r.room_number)
-            .filter((n): n is string => Boolean(n)),
-        ),
-      ).sort(),
-    [rows, building],
+      Array.from(new Set(rows.map((r) => r.room_number).filter((n): n is string => Boolean(n)))).sort(),
+    [rows],
   );
 
   const baseFiltered = useMemo(() => {
@@ -157,12 +146,11 @@ function AdminRentPageContent() {
     return rows.filter((r) => {
       if (q && !(r.full_name.toLowerCase().includes(q) || r.phone.includes(q) || (r.room_number ?? "").includes(q)))
         return false;
-      if (building !== "all" && r.building_name !== building) return false;
       if (room !== "all" && r.room_number !== room) return false;
       if (residentStatus !== "all" && r.resident_status !== residentStatus) return false;
       return true;
     });
-  }, [rows, search, building, room, residentStatus]);
+  }, [rows, search, room, residentStatus]);
 
   const statusCounts = useMemo(() => {
     const c: Record<RentFilter, number> = {
@@ -194,7 +182,6 @@ function AdminRentPageContent() {
 
   const filtersActive =
     Boolean(search.trim()) ||
-    building !== "all" ||
     room !== "all" ||
     residentStatus !== "all" ||
     rentFilter !== "all";
@@ -206,25 +193,42 @@ function AdminRentPageContent() {
     setRecordAmount(open.length > 0 ? String(open[0]!.remaining) : "");
     setRecordMethod("Cash");
     setRecordDate(new Date().toISOString().slice(0, 10));
+    setRecordProof(null);
     setRecordError("");
   }
 
   async function submitRecord() {
     if (!recordRow || recordCycleId === "" || !recordAmount) return;
+    const pErr = ONLINE_METHODS.includes(recordMethod) ? proofError(recordProof) : "";
+    if (pErr) {
+      setRecordError(pErr);
+      return;
+    }
     setRecordBusy(true);
     setRecordError("");
     try {
-      await api("/api/v1/admin/payments", {
-        method: "POST",
-        auth: true,
-        body: {
-          resident_id: recordRow.resident_id,
-          rent_cycle_id: recordCycleId,
-          amount: Number(recordAmount),
-          method: recordMethod,
-          payment_date: recordDate,
-        },
-      });
+      if (ONLINE_METHODS.includes(recordMethod) && recordProof) {
+        const form = new FormData();
+        form.set("resident_id", String(recordRow.resident_id));
+        form.set("rent_cycle_id", String(recordCycleId));
+        form.set("amount", String(Number(recordAmount)));
+        form.set("method", recordMethod);
+        form.set("payment_date", recordDate);
+        form.set("screenshot", recordProof);
+        await api("/api/v1/admin/payments", { method: "POST", auth: true, formData: form });
+      } else {
+        await api("/api/v1/admin/payments", {
+          method: "POST",
+          auth: true,
+          body: {
+            resident_id: recordRow.resident_id,
+            rent_cycle_id: recordCycleId,
+            amount: Number(recordAmount),
+            method: recordMethod,
+            payment_date: recordDate,
+          },
+        });
+      }
       setRecordRow(null);
       toast.success(t.saved);
       await load();
@@ -323,13 +327,6 @@ function AdminRentPageContent() {
           setSearch(v);
           setPage(1);
         }}
-        building={building}
-        buildings={buildings}
-        onBuilding={(v) => {
-          setBuilding(v);
-          setRoom("all");
-          setPage(1);
-        }}
         room={room}
         rooms={rooms}
         onRoom={(v) => {
@@ -407,6 +404,7 @@ function AdminRentPageContent() {
           amount={recordAmount}
           method={recordMethod}
           paymentDate={recordDate}
+          proofFile={recordProof}
           error={recordError}
           saving={recordBusy}
           onCycleId={(id, remaining) => {
@@ -416,6 +414,7 @@ function AdminRentPageContent() {
           onAmount={setRecordAmount}
           onMethod={setRecordMethod}
           onPaymentDate={setRecordDate}
+          onProofFile={setRecordProof}
           onClose={() => setRecordRow(null)}
           onSubmit={() => void submitRecord()}
         />

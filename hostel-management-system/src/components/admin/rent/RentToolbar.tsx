@@ -9,9 +9,6 @@ import type { RentFilter } from "./types";
 export function RentToolbar({
   search,
   onSearch,
-  building,
-  buildings,
-  onBuilding,
   room,
   rooms,
   onRoom,
@@ -25,9 +22,6 @@ export function RentToolbar({
 }: {
   search: string;
   onSearch: (v: string) => void;
-  building: string;
-  buildings: string[];
-  onBuilding: (v: string) => void;
   room: string;
   rooms: string[];
   onRoom: (v: string) => void;
@@ -41,19 +35,12 @@ export function RentToolbar({
 }) {
   const activeCount =
     (search.trim() ? 1 : 0) +
-    (building !== "all" ? 1 : 0) +
     (room !== "all" ? 1 : 0) +
     (residentStatus !== "all" ? 1 : 0) +
     (rentFilter !== "all" ? 1 : 0);
 
   const selects = (
     <div className="grid gap-3">
-      <Select
-        label="Building"
-        value={building}
-        onChange={(e) => onBuilding(e.target.value)}
-        options={[{ value: "all", label: "All buildings" }, ...buildings.map((b) => ({ value: b, label: b }))]}
-      />
       <Select
         label="Room"
         value={room}
@@ -90,7 +77,7 @@ export function RentToolbar({
       desktopToolbar={
         <div className="grid gap-3">
           <RentStatusTabs value={rentFilter} counts={statusCounts} onChange={onRentFilter} />
-          <div className="grid grid-cols-1 gap-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <div className="grid grid-cols-1 gap-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
             <SearchInput
               label="Search by name, phone or room"
               wrapperClassName="w-full min-w-0"
@@ -98,15 +85,6 @@ export function RentToolbar({
               value={search}
               onChange={(e) => onSearch(e.target.value)}
               placeholder="Search by name, phone or room…"
-            />
-            <Select
-              aria-label="Filter by building"
-              value={building}
-              onChange={(e) => onBuilding(e.target.value)}
-              options={[
-                { value: "all", label: "All buildings" },
-                ...buildings.map((b) => ({ value: b, label: b })),
-              ]}
             />
             <Select
               aria-label="Filter by room"

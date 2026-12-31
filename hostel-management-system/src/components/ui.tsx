@@ -330,6 +330,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 export interface SelectOption {
   value: string;
   label: string;
+  disabled?: boolean;
 }
 
 export interface SelectProps {
@@ -434,7 +435,7 @@ export function Select({
         onChange={(e) => onChange?.(e)}
       >
         {options.map((o) => (
-          <option key={o.value} value={o.value}>
+          <option key={o.value} value={o.value} disabled={o.disabled}>
             {o.label}
           </option>
         ))}
@@ -493,9 +494,14 @@ export function Select({
                   role="option"
                   data-select-option
                   aria-selected={isSelected}
+                  disabled={opt.disabled}
                   onClick={() => pick(opt.value)}
                   className={`flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand/20 ${
-                    isSelected ? "bg-active text-brand" : "text-ink hover:bg-page"
+                    opt.disabled
+                      ? "cursor-not-allowed text-muted/60"
+                      : isSelected
+                        ? "bg-active text-brand"
+                        : "text-ink hover:bg-page"
                   }`}
                 >
                   <span className="min-w-0 truncate">{opt.label}</span>

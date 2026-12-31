@@ -3,19 +3,16 @@
 import { X } from "lucide-react";
 import { Button, SearchInput, Select } from "@/components/ui";
 import { FilterBar } from "@/components/responsive/FilterBar";
-import { statusLabel, type Building, type RoomEx } from "./types";
+import { statusLabel, type RoomEx } from "./types";
 
 export function ResidentsToolbar({
   searchInput,
   onSearchInput,
   onSearchSubmit,
-  buildings,
   roomsForFilter,
-  buildingFilter,
   roomFilter,
   statusFilter,
   statusCounts,
-  onBuilding,
   onRoom,
   onStatus,
   filtersActive,
@@ -24,13 +21,10 @@ export function ResidentsToolbar({
   searchInput: string;
   onSearchInput: (v: string) => void;
   onSearchSubmit: () => void;
-  buildings: Building[];
   roomsForFilter: RoomEx[];
-  buildingFilter: string;
   roomFilter: string;
   statusFilter: string;
   statusCounts: { status: string; count: number }[];
-  onBuilding: (v: string) => void;
   onRoom: (v: string) => void;
   onStatus: (v: string) => void;
   filtersActive: boolean;
@@ -38,7 +32,7 @@ export function ResidentsToolbar({
 }) {
   const totalOnPage = statusCounts.reduce((s, x) => s + x.count, 0);
   const activeCount =
-    (buildingFilter ? 1 : 0) + (roomFilter ? 1 : 0) + (statusFilter ? 1 : 0) + (searchInput.trim() ? 1 : 0);
+    (roomFilter ? 1 : 0) + (statusFilter ? 1 : 0) + (searchInput.trim() ? 1 : 0);
 
   const statusPills = (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by status">
@@ -75,15 +69,6 @@ export function ResidentsToolbar({
   const selects = (
     <div className="grid gap-3">
       <Select
-        label="Building"
-        value={buildingFilter}
-        onChange={(e) => onBuilding(e.target.value)}
-        options={[
-          { value: "", label: "All buildings" },
-          ...buildings.map((b) => ({ value: String(b.id), label: b.name })),
-        ]}
-      />
-      <Select
         label="Room"
         value={roomFilter}
         onChange={(e) => onRoom(e.target.value)}
@@ -91,7 +76,7 @@ export function ResidentsToolbar({
           { value: "", label: "All rooms" },
           ...roomsForFilter.map((r) => ({
             value: String(r.id),
-            label: `Room ${r.room_number} · ${r.buildingName}`,
+            label: `Room ${r.room_number}`,
           })),
         ]}
       />
@@ -110,7 +95,7 @@ export function ResidentsToolbar({
       sheetChildren={selects}
       desktopToolbar={
         <div className="grid gap-3">
-          <div className="grid grid-cols-1 gap-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <div className="grid grid-cols-1 gap-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto]">
             <form
               className="min-w-0"
               onSubmit={(e) => {
@@ -128,15 +113,6 @@ export function ResidentsToolbar({
               />
             </form>
             <Select
-              aria-label="Filter by building"
-              value={buildingFilter}
-              onChange={(e) => onBuilding(e.target.value)}
-              options={[
-                { value: "", label: "All buildings" },
-                ...buildings.map((b) => ({ value: String(b.id), label: b.name })),
-              ]}
-            />
-            <Select
               aria-label="Filter by room"
               value={roomFilter}
               onChange={(e) => onRoom(e.target.value)}
@@ -144,7 +120,7 @@ export function ResidentsToolbar({
                 { value: "", label: "All rooms" },
                 ...roomsForFilter.map((r) => ({
                   value: String(r.id),
-                  label: `Room ${r.room_number} · ${r.buildingName}`,
+                  label: `Room ${r.room_number}`,
                 })),
               ]}
             />

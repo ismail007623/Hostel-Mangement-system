@@ -1,25 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { BedSingle, Eye, EyeOff } from "lucide-react";
+import { BedSingle } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import type { PersonCardData } from "@/components/PersonCard";
 import {
   Button,
   ErrorBox,
-  Field,
   Input,
   Modal,
   Select,
-  inputCls,
   useToast,
 } from "@/components/ui";
 import {
   CNIC_RE,
   maskCnic,
   maskPhone,
-  type Building,
   type RoomEx,
   type Seat,
   type SeatLocation,
@@ -28,7 +25,6 @@ import { isValidPhone, PHONE_MESSAGE } from "@/lib/phone";
 
 export function EditResidentModal({
   person,
-  buildings,
   allRooms,
   seatsByRoom,
   seatMap,
@@ -36,7 +32,6 @@ export function EditResidentModal({
   onSaved,
 }: {
   person: PersonCardData;
-  buildings: Building[];
   allRooms: RoomEx[];
   seatsByRoom: Record<number, Seat[]>;
   seatMap: Record<number, SeatLocation>;
@@ -52,16 +47,11 @@ export function EditResidentModal({
     const match = Object.entries(seatMap).find(
       ([, loc]) =>
         loc.seat === person.seat_label &&
-        (person.room_number ? loc.room === String(person.room_number) : true) &&
-        (person.building_name ? loc.building === person.building_name : true),
+        (person.room_number ? loc.room === String(person.room_number) : true),
     );
     return match?.[0] ?? "";
   }, [person, seatMap]);
 
-  const initialBuildingId = useMemo(() => {
-    if (!currentSeatId) return "";
-    return String(seatMap[Number(currentSeatId)]?.buildingId ?? "");
-  }, [currentSeatId, seatMap]);
 
   const initialRoomId = useMemo(() => {
     if (!currentSeatId) return "";
@@ -73,12 +63,9 @@ export function EditResidentModal({
   const [phone, setPhone] = useState(person.phone);
   const [guardianPhone, setGuardianPhone] = useState(person.guardian_phone);
   const [cnic, setCnic] = useState(person.cnic_number ?? "");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [startDate, setStartDate] = useState(person.start_date);
   const [monthlyRent, setMonthlyRent] = useState(String(person.monthly_rent));
   const [securityPaid, setSecurityPaid] = useState(String(person.security_paid));
-  const [buildingId, setBuildingId] = useState(initialBuildingId);
   const [roomId, setRoomId] = useState(initialRoomId);
   const [seatId, setSeatId] = useState(currentSeatId);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -94,18 +81,19 @@ export function EditResidentModal({
     setStartDate(person.start_date);
     setMonthlyRent(String(person.monthly_rent));
     setSecurityPaid(String(person.security_paid));
-    setBuildingId(initialBuildingId);
     setRoomId(initialRoomId);
     setSeatId(currentSeatId);
-    setPassword("");
     setErrors({});
     setFormError("");
-  }, [person, initialBuildingId, initialRoomId, currentSeatId]);
+  }, [person, initialRoomId, currentSeatId]);
 
-  const roomsForBuilding = useMemo(
-    () => (buildingId ? allRooms.filter((r) => r.buildingId === Number(buildingId)) : []),
-    [allRooms, buildingId],
-  );
+  const vacantCountByRoom = useMemo(() => {
+    const counts: Record<number, number> = {};
+    for (const room of allRooms) {
+      counts[room.id] = (seatsByRoom[room.id] ?? []).filter((s) => s.status === "vacant").length;
+    }
+    return counts;
+  }, [allRooms, seatsByRoom]);
 
   const seatOptions = useMemo(() => {
     if (!roomId) return [] as Seat[];
@@ -120,7 +108,6 @@ export function EditResidentModal({
     if (!isValidPhone(phone)) e.phone = PHONE_MESSAGE;
     if (!isValidPhone(guardianPhone)) e.guardian_phone = PHONE_MESSAGE;
     if (!CNIC_RE.test(cnic.trim())) e.cnic = "CNIC must be 12345-1234567-1.";
-    if (password && password.length < 6) e.password = "Password must be at least 6 characters.";
     if (!startDate) e.start_date = "Pick a joining date.";
     if (!(Number(monthlyRent) > 0)) e.monthly_rent = "Monthly rent must be more than Rs 0.";
     if (Number(securityPaid) < 0) e.security_paid = "Security paid cannot be negative.";
@@ -147,7 +134,6 @@ export function EditResidentModal({
         security_paid: Number(securityPaid),
         seat_id: Number(seatId),
       };
-      if (password.trim()) body.password = password.trim();
       await api(`/api/v1/admin/residents/${person.id}`, {
         method: "PUT",
         auth: true,
@@ -211,58 +197,32 @@ export function EditResidentModal({
             onChange={(e) => setCnic(maskCnic(e.target.value))}
             error={errors.cnic}
           />
-          <Field label="New password (optional)" error={errors.password} hint="Leave blank to keep the current password">
-            <span className="relative block">
-              <input
-                className={`${inputCls} rounded-btn pr-11`}
-                type={showPassword ? "text" : "password"}
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-              <button
-                type="button"
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-btn p-1.5 text-muted hover:bg-page hover:text-ink"
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
-              </button>
-            </span>
-          </Field>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Select
-            label="Building"
-            value={buildingId}
-            onChange={(e) => {
-              setBuildingId(e.target.value);
-              setRoomId("");
-              setSeatId("");
-            }}
-            options={[
-              { value: "", label: "Pick a building" },
-              ...buildings.map((b) => ({ value: String(b.id), label: b.name })),
-            ]}
-          />
-          <Select
-            label="Room"
-            value={roomId}
-            disabled={!buildingId}
-            onChange={(e) => {
-              setRoomId(e.target.value);
-              setSeatId("");
-            }}
-            options={[
-              { value: "", label: buildingId ? "Pick a room" : "Pick a building first" },
-              ...roomsForBuilding.map((r) => ({
+        <Select
+          label="Room"
+          value={roomId}
+          onChange={(e) => {
+            setRoomId(e.target.value);
+            setSeatId(e.target.value === initialRoomId ? currentSeatId : "");
+          }}
+          options={[
+            { value: "", label: "Pick a room" },
+            ...allRooms.map((r) => {
+              const vacant = vacantCountByRoom[r.id] ?? 0;
+              const isCurrentRoom = String(r.id) === initialRoomId;
+              return {
                 value: String(r.id),
-                label: `Room ${r.room_number} · ${r.room_type}`,
-              })),
-            ]}
-          />
-        </div>
+                label: isCurrentRoom
+                  ? `Room ${r.room_number} · current`
+                  : vacant > 0
+                    ? `Room ${r.room_number} · ${vacant} seat${vacant === 1 ? "" : "s"} vacant`
+                    : `Room ${r.room_number} · Full`,
+                disabled: !isCurrentRoom && vacant === 0,
+              };
+            }),
+          ]}
+        />
 
         <div>
           <p className="mb-1.5 text-sm font-semibold text-ink">Seat</p>

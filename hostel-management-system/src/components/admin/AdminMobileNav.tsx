@@ -4,7 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  Boxes,
   Building2,
+  CreditCard,
   FileEdit,
   FileText,
   Home,
@@ -12,6 +14,8 @@ import {
   MoreHorizontal,
   Receipt,
   Settings,
+  Soup,
+  UserCog,
   Users,
   Wallet,
   X,
@@ -32,6 +36,14 @@ const MORE_LINKS: { href: string; labelKey: "applications" | "payments" | "editR
   { href: "/admin/payments", labelKey: "payments", icon: Receipt },
   { href: "/admin/edits", labelKey: "editRequests", icon: FileEdit },
   { href: "/admin/settings", labelKey: "settings", icon: Settings },
+];
+
+/** Named only, with a Coming Soon badge — not usable pages yet. */
+const COMING_SOON: { label: string; icon: LucideIcon }[] = [
+  { label: "Billing", icon: CreditCard },
+  { label: "Mess", icon: Soup },
+  { label: "Staff", icon: UserCog },
+  { label: "Inventory", icon: Boxes },
 ];
 
 export function AdminMobileNav({ name, roleLabel }: { name: string; roleLabel: string }) {
@@ -166,6 +178,23 @@ export function AdminMobileNav({ name, roleLabel }: { name: string; roleLabel: s
                       <Icon className="h-5 w-5 shrink-0" aria-hidden />
                       {t[item.labelKey]}
                     </Link>
+                  </li>
+                );
+              })}
+              {COMING_SOON.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <li key={item.label}>
+                    <span
+                      aria-disabled="true"
+                      className="flex min-h-11 cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold text-muted"
+                    >
+                      <Icon className="h-5 w-5 shrink-0" aria-hidden />
+                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                      <span className="shrink-0 rounded-full bg-active px-1.5 py-0.5 text-[10px] font-semibold text-brand">
+                        Coming Soon
+                      </span>
+                    </span>
                   </li>
                 );
               })}

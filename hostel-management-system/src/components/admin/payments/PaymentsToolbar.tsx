@@ -34,9 +34,6 @@ export function PaymentsToolbar({
   to,
   onFrom,
   onTo,
-  building,
-  buildings,
-  onBuilding,
   room,
   rooms,
   onRoom,
@@ -56,9 +53,6 @@ export function PaymentsToolbar({
   to: string;
   onFrom: (v: string) => void;
   onTo: (v: string) => void;
-  building: string;
-  buildings: string[];
-  onBuilding: (v: string) => void;
   room: string;
   rooms: string[];
   onRoom: (v: string) => void;
@@ -77,7 +71,6 @@ export function PaymentsToolbar({
     (from && from !== defaultFrom ? 1 : 0) +
     (to && to !== defaultTo ? 1 : 0) +
     (from !== defaultFrom || to !== defaultTo ? 0 : 0) +
-    (building ? 1 : 0) +
     (room ? 1 : 0) +
     (method ? 1 : 0) +
     (statusFilter !== "all" ? 1 : 0);
@@ -87,7 +80,6 @@ export function PaymentsToolbar({
   const chipCount =
     (search.trim() ? 1 : 0) +
     (dateNonDefault ? 1 : 0) +
-    (building ? 1 : 0) +
     (room ? 1 : 0) +
     (method ? 1 : 0) +
     (statusFilter !== "all" ? 1 : 0);
@@ -102,12 +94,6 @@ export function PaymentsToolbar({
         <span className="font-medium text-ink">To date</span>
         <input type="date" value={to} onChange={(e) => onTo(e.target.value)} className={inputCls} />
       </label>
-      <Select
-        label="Building"
-        value={building}
-        onChange={(e) => onBuilding(e.target.value)}
-        options={[{ value: "", label: "All buildings" }, ...buildings.map((b) => ({ value: b, label: b }))]}
-      />
       <Select
         label="Room"
         value={room}
@@ -159,7 +145,7 @@ export function PaymentsToolbar({
         sheetChildren={sheetFilters}
         desktopToolbar={
           <div className="grid gap-3">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,0.85fr)_minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,0.85fr)_minmax(0,0.85fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
               <SearchInput
                 label="Search name, phone or reference"
                 wrapperClassName="w-full min-w-0 sm:col-span-2 xl:col-span-1"
@@ -181,12 +167,6 @@ export function PaymentsToolbar({
                 value={to}
                 onChange={(e) => onTo(e.target.value)}
                 className={inputCls}
-              />
-              <Select
-                aria-label="Filter by building"
-                value={building}
-                onChange={(e) => onBuilding(e.target.value)}
-                options={[{ value: "", label: "All buildings" }, ...buildings.map((b) => ({ value: b, label: b }))]}
               />
               <Select
                 aria-label="Filter by room"
@@ -237,7 +217,6 @@ export function PaymentsToolbar({
               onRemove={() => onStatus("all")}
             />
           ) : null}
-          {building ? <Chip label={building} onRemove={() => onBuilding("")} /> : null}
           {room ? <Chip label={`Room ${room}`} onRemove={() => onRoom("")} /> : null}
           {method ? <Chip label={method} onRemove={() => onMethod("")} /> : null}
           {search.trim() ? <Chip label={`“${search.trim()}”`} onRemove={() => onSearch("")} /> : null}
@@ -247,8 +226,6 @@ export function PaymentsToolbar({
         </div>
       ) : null}
 
-      {/* Hide the old summary line on mobile — chips replace it visually */}
-      {summaryLine ? <div className="-mt-2 mb-4 hidden lg:block">{summaryLine}</div> : null}
     </>
   );
 }

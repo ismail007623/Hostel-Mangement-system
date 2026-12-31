@@ -7,7 +7,7 @@ import PersonCard, { type PersonCardData } from "@/components/PersonCard";
 import { SeatStatusLegend } from "@/components/admin/rooms/SeatStatusLegend";
 import { DetailRow } from "@/components/responsive/DetailRow";
 import { Button, ErrorBox, Input, Modal, Select, inputCls } from "@/components/ui";
-import type { Application, Building, Room, Seat } from "./types";
+import type { Application, Room, Seat } from "./types";
 
 const WIZARD_STEPS = ["Review", "Accommodation", "Rent & security"] as const;
 
@@ -30,8 +30,6 @@ function seatChipClass(status: string, selected: boolean): string {
 export function ApproveApplicationWizard({
   application,
   step,
-  buildings,
-  buildingId,
   rooms,
   roomId,
   seats,
@@ -49,7 +47,6 @@ export function ApproveApplicationWizard({
   approvedResident,
   onClose,
   onStep,
-  onBuilding,
   onRoom,
   onSeat,
   onJoiningDate,
@@ -62,8 +59,6 @@ export function ApproveApplicationWizard({
 }: {
   application: Application;
   step: number;
-  buildings: Building[];
-  buildingId: string;
   rooms: Room[];
   roomId: string;
   seats: Seat[];
@@ -81,7 +76,6 @@ export function ApproveApplicationWizard({
   approvedResident: PersonCardData | null;
   onClose: () => void;
   onStep: (step: number) => void;
-  onBuilding: (id: string) => void;
   onRoom: (id: string) => void;
   onSeat: (id: string) => void;
   onJoiningDate: (v: string) => void;
@@ -113,10 +107,10 @@ export function ApproveApplicationWizard({
             {application.full_name} is now a resident. Their first rent cycle has started.
           </p>
           <div className="rounded-card border border-line px-3 py-2.5 text-sm text-ink">
-            <p className="font-semibold">Resident login</p>
+            <p className="font-semibold">Resident record</p>
             <p className="mt-1 text-muted">
-              Phone: <span className="font-semibold text-ink">{approvedResident.phone}</span> — password: the one
-              they set when they applied. Share it on WhatsApp yourself.
+              Phone: <span className="font-semibold text-ink">{approvedResident.phone}</span>. Rent and payments
+              are managed from the admin side.
             </p>
           </div>
           <PersonCard person={approvedResident} />
@@ -205,8 +199,6 @@ export function ApproveApplicationWizard({
             <DetailRow label="Guardian phone" value={application.guardian_phone} />
             <DetailRow label="CNIC" value={application.cnic_number} />
             <DetailRow label="Preferred accommodation" value={application.preferred_room_type ?? "—"} />
-            <DetailRow label="Monthly rent (stated)" value={`${formatRs(application.monthly_rent)}/mo`} />
-            <DetailRow label="Security (stated)" value={formatRs(application.security_paid)} />
             <DetailRow label="Joining date (stated)" value={formatDate(application.start_date)} />
             <DetailRow label="Applied on" value={formatDate(application.created_at)} />
           </dl>
@@ -214,32 +206,19 @@ export function ApproveApplicationWizard({
 
         {step === 2 ? (
           <div className="grid gap-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Select
-                label="Building"
-                required
-                value={buildingId}
-                onChange={(e) => onBuilding(e.target.value)}
-                options={[
-                  { value: "", label: "Pick a building" },
-                  ...buildings.map((b) => ({ value: String(b.id), label: b.name })),
-                ]}
-              />
-              <Select
-                label="Room"
-                required
-                value={roomId}
-                disabled={!buildingId}
-                onChange={(e) => onRoom(e.target.value)}
-                options={[
-                  { value: "", label: buildingId ? "Pick a room" : "Pick a building first" },
-                  ...rooms.map((r) => ({
-                    value: String(r.id),
-                    label: `Room ${r.room_number} · ${r.room_type}`,
-                  })),
-                ]}
-              />
-            </div>
+            <Select
+              label="Room"
+              required
+              value={roomId}
+              onChange={(e) => onRoom(e.target.value)}
+              options={[
+                { value: "", label: "Pick a room" },
+                ...rooms.map((r) => ({
+                  value: String(r.id),
+                  label: `Room ${r.room_number} · ${r.room_type}`,
+                })),
+              ]}
+            />
 
             <div>
               <p className="mb-1.5 text-sm font-semibold text-ink">Seat</p>

@@ -410,6 +410,12 @@ export async function reversePayment(
  * cycles, oldest first, one payment row per cycle. Any amount above
  * the total outstanding is rejected: advance credit is not supported.
  */
+export interface PaymentProof {
+  filename: string;
+  contentType: string | null;
+  bytes: Buffer;
+}
+
 export async function recordPaymentByAdmin(
   hostelId: number,
   adminId: number,
@@ -421,6 +427,7 @@ export async function recordPaymentByAdmin(
   transactionRef?: string | null,
   methodDetail?: string | null,
   remarks?: string | null,
+  proof?: PaymentProof | null,
 ) {
   const resident = await prisma.resident.findFirst({
     where: { id: residentId, hostelId },
@@ -428,6 +435,9 @@ export async function recordPaymentByAdmin(
   if (!resident) throw new ApiError(404, "Resident not found");
   if (amount <= 0) throw new ApiError(400, "Amount must be more than zero");
   validateMethod(method, methodDetail);
+  // Optional screenshot proof for online methods (JazzCash/Easypaisa/
+  // Bank); cash needs none. Same 1MB png/jpg rule as resident proofs.
+  if (proof) validateScreenshot(proof.filename, proof.contentType, proof.bytes.length);
   const paidOn = paymentDate ?? todayUtc();
 
   const { payments, nextCycles } = await prisma.$transaction(async (tx) => {
@@ -517,6 +527,17 @@ export async function recordPaymentByAdmin(
       });
       payments.push(payment);
       if (fullyPaid) settledCycles.push(updatedCycle);
+    }
+
+    if (proof && payments.length > 0) {
+      const storedName = `${payments[0].id}_${safeScreenshotFilename(proof.filename)}`;
+      const storedPath = await saveUpload("payments", storedName, proof.bytes);
+      for (let i = 0; i < payments.length; i++) {
+        payments[i] = await tx.payment.update({
+          where: { id: payments[i].id },
+          data: { screenshotPath: storedPath, screenshotUrl: storedPath },
+        });
+      }
     }
 
     // A fully-paid cycle starts its next cycle.

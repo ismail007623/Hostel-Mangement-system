@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { BedSingle, Check, Eye, EyeOff } from "lucide-react";
+import { BedSingle, Check } from "lucide-react";
 import { api, ApiError, formatRs } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { EXTRA_PRESETS } from "@/components/ExtraCharges";
@@ -10,7 +10,6 @@ import {
   Card,
   ConfirmDialog,
   ErrorBox,
-  Field,
   Input,
   Modal,
   Select,
@@ -23,20 +22,17 @@ import {
   WIZARD_STEPS,
   maskCnic,
   maskPhone,
-  type Building,
   type RoomEx,
   type Seat,
 } from "./types";
 import { isValidPhone, PHONE_MESSAGE } from "@/lib/phone";
 
 export function AddResidentWizard({
-  buildings,
   allRooms,
   seatsByRoom,
   onClose,
   onAdded,
 }: {
-  buildings: Building[];
   allRooms: RoomEx[];
   seatsByRoom: Record<number, Seat[]>;
   onClose: () => void;
@@ -59,7 +55,6 @@ export function AddResidentWizard({
       })
       .catch(() => null);
   }, []);
-  const [buildingId, setBuildingId] = useState("");
   const [roomId, setRoomId] = useState("");
   const [seatId, setSeatId] = useState("");
   const [extraOn, setExtraOn] = useState<Record<string, boolean>>({});
@@ -69,14 +64,16 @@ export function AddResidentWizard({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [wizardError, setWizardError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const stepRef = useRef<HTMLDivElement>(null);
 
-  const roomsForBuilding = useMemo(
-    () => (buildingId ? allRooms.filter((r) => r.buildingId === Number(buildingId)) : []),
-    [allRooms, buildingId],
-  );
+  const vacantCountByRoom = useMemo(() => {
+    const counts: Record<number, number> = {};
+    for (const room of allRooms) {
+      counts[room.id] = (seatsByRoom[room.id] ?? []).filter((s) => s.status === "vacant").length;
+    }
+    return counts;
+  }, [allRooms, seatsByRoom]);
   const vacantSeats = useMemo(
     () => (roomId ? (seatsByRoom[Number(roomId)] ?? []).filter((s) => s.status === "vacant") : []),
     [seatsByRoom, roomId],
@@ -96,16 +93,14 @@ export function AddResidentWizard({
       form.phone !== "" ||
       form.guardian_phone !== "" ||
       form.cnic_number !== "" ||
-      form.password !== "" ||
       form.monthly_rent !== EMPTY_FORM.monthly_rent ||
       form.security_paid !== 0 ||
-      buildingId !== "" ||
       roomId !== "" ||
       seatId !== "" ||
       Object.values(extraOn).some(Boolean) ||
       customExtra !== "" ||
       customAmount !== "",
-    [form, buildingId, roomId, seatId, extraOn, customExtra, customAmount],
+    [form, roomId, seatId, extraOn, customExtra, customAmount],
   );
 
   useEffect(() => {
@@ -139,16 +134,12 @@ export function AddResidentWizard({
           : "";
       case "cnic_number":
         return !CNIC_RE.test(snapshot.cnic_number.trim()) ? "CNIC must be 12345-1234567-1." : "";
-      case "password":
-        return snapshot.password.length < 6 ? "Password must be at least 6 characters." : "";
       case "start_date":
         return !snapshot.start_date ? "Pick a joining date." : "";
       case "monthly_rent":
         return !(Number(snapshot.monthly_rent) > 0) ? "Monthly rent must be more than Rs 0." : "";
       case "security_paid":
         return Number(snapshot.security_paid) < 0 ? "Security paid cannot be negative." : "";
-      case "building":
-        return !buildingId ? "Pick a building." : "";
       case "room":
         return !roomId ? "Pick a room." : "";
       case "seat":
@@ -158,29 +149,17 @@ export function AddResidentWizard({
     }
   }
 
-  function validateField(key: string) {
-    const msg = fieldError(key);
-    setErrors((prev) => {
-      if (!msg) {
-        if (!prev[key]) return prev;
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      }
-      return { ...prev, [key]: msg };
-    });
-  }
 
   function validate(current: number): Record<string, string> {
     const e: Record<string, string> = {};
     if (current === 1) {
-      for (const key of ["full_name", "father_name", "phone", "guardian_phone", "cnic_number", "password"]) {
+      for (const key of ["full_name", "father_name", "phone", "guardian_phone", "cnic_number"]) {
         const msg = fieldError(key);
         if (msg) e[key] = msg;
       }
     }
     if (current === 2) {
-      for (const key of ["building", "room", "seat", "start_date"]) {
+      for (const key of ["room", "seat", "start_date"]) {
         const msg = fieldError(key);
         if (msg) e[key] = msg;
       }
@@ -210,7 +189,23 @@ export function AddResidentWizard({
     if (submitting) return;
     const errs = validate(step);
     setErrors(errs);
-    if (Object.keys(errs).length > 0) return;
+    if (Object.keys(errs).length > 0) {
+      // Focus the first invalid field; errors only appear on
+      // Continue/Register, never while the admin is still typing.
+      const order =
+        step === 1
+          ? ["full_name", "father_name", "phone", "guardian_phone", "cnic_number"]
+          : step === 2
+            ? ["room", "seat", "start_date"]
+            : ["monthly_rent", "security_paid"];
+      const first = order.find((k) => errs[k]);
+      requestAnimationFrame(() => {
+        if (first === "room") document.getElementById("add-resident-room-trigger")?.focus();
+        else if (first === "seat") document.getElementById("add-resident-seats")?.querySelector<HTMLElement>("button")?.focus();
+        else if (first) stepRef.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
+      });
+      return;
+    }
     if (step < 3) {
       setErrors({});
       setStep(step + 1);
@@ -323,38 +318,38 @@ export function AddResidentWizard({
                 <Input
                   label="Full name"
                   required
+                  name="full_name"
                   value={form.full_name}
                   onChange={(e) => set("full_name", e.target.value)}
-                  onBlur={() => validateField("full_name")}
                   error={errors.full_name}
                   placeholder="e.g. Muhammad Ali"
                 />
                 <Input
                   label="Father name"
                   required
+                  name="father_name"
                   value={form.father_name}
                   onChange={(e) => set("father_name", e.target.value)}
-                  onBlur={() => validateField("father_name")}
                   error={errors.father_name}
                 />
                 <Input
                   label="Phone"
                   required
                   inputMode="tel"
+                  name="phone"
                   value={form.phone}
                   onChange={(e) => set("phone", maskPhone(e.target.value))}
-                  onBlur={() => validateField("phone")}
                   error={errors.phone}
-                  helperText="Used for resident login"
+                  helperText="Resident mobile number"
                   placeholder="03XXXXXXXXX"
                 />
                 <Input
                   label="Guardian phone"
                   required
                   inputMode="tel"
+                  name="guardian_phone"
                   value={form.guardian_phone}
                   onChange={(e) => set("guardian_phone", maskPhone(e.target.value))}
-                  onBlur={() => validateField("guardian_phone")}
                   error={errors.guardian_phone}
                   placeholder="03XXXXXXXXX"
                 />
@@ -363,84 +358,47 @@ export function AddResidentWizard({
                   required
                   autoComplete="off"
                   inputMode="numeric"
+                  name="cnic_number"
                   value={form.cnic_number}
                   onChange={(e) => set("cnic_number", maskCnic(e.target.value))}
-                  onBlur={() => validateField("cnic_number")}
                   error={errors.cnic_number}
                   placeholder="12345-1234567-1"
                 />
-                <Field label="Password" error={errors.password} hint="At least 6 characters">
-                  <span className="relative block">
-                    <input
-                      className={`${inputCls} rounded-btn pr-11 ${
-                        errors.password ? "border-danger focus:border-danger" : ""
-                      }`}
-                      type={showPassword ? "text" : "password"}
-                      required
-                      autoComplete="new-password"
-                      value={form.password}
-                      onChange={(e) => set("password", e.target.value)}
-                      onBlur={() => validateField("password")}
-                      aria-invalid={errors.password ? true : undefined}
-                    />
-                    <button
-                      type="button"
-                      aria-label={showPassword ? "Hide password" : "Show password"}
-                      onClick={() => setShowPassword((v) => !v)}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-btn p-1.5 text-muted hover:bg-page hover:text-ink"
-                    >
-                      {showPassword ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
-                    </button>
-                  </span>
-                </Field>
               </div>
             ) : null}
 
             {step === 2 ? (
               <div className="grid gap-3">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Select
-                    label="Building"
-                    required
-                    value={buildingId}
-                    onChange={(e) => {
-                      setBuildingId(e.target.value);
-                      setRoomId("");
-                      setSeatId("");
-                      clearError("building");
-                      clearError("room");
-                      clearError("seat");
-                    }}
-                    error={errors.building}
-                    options={[
-                      { value: "", label: "Pick a building" },
-                      ...buildings.map((b) => ({ value: String(b.id), label: b.name })),
-                    ]}
-                  />
-                  <Select
-                    label="Room"
-                    required
-                    value={roomId}
-                    disabled={!buildingId}
-                    onChange={(e) => {
-                      setRoomId(e.target.value);
-                      setSeatId("");
-                      clearError("room");
-                      clearError("seat");
-                      const picked = roomsForBuilding.find((r) => r.id === Number(e.target.value));
-                      if (picked?.default_rent) set("monthly_rent", picked.default_rent);
-                      else set("monthly_rent", defaults.default_monthly_rent);
-                    }}
-                    error={errors.room}
-                    options={[
-                      { value: "", label: buildingId ? "Pick a room" : "Pick a building first" },
-                      ...roomsForBuilding.map((r) => ({
+                <Select
+                  id="add-resident-room"
+                  label="Room"
+                  required
+                  value={roomId}
+                  onChange={(e) => {
+                    setRoomId(e.target.value);
+                    setSeatId("");
+                    clearError("room");
+                    clearError("seat");
+                    const picked = allRooms.find((r) => r.id === Number(e.target.value));
+                    if (picked?.default_rent) set("monthly_rent", picked.default_rent);
+                    else set("monthly_rent", defaults.default_monthly_rent);
+                  }}
+                  error={errors.room}
+                  options={[
+                    { value: "", label: "Pick a room" },
+                    ...allRooms.map((r) => {
+                      const vacant = vacantCountByRoom[r.id] ?? 0;
+                      return {
                         value: String(r.id),
-                        label: `Room ${r.room_number} · ${r.room_type}`,
-                      })),
-                    ]}
-                  />
-                </div>
+                        label:
+                          vacant > 0
+                            ? `Room ${r.room_number} · ${vacant} seat${vacant === 1 ? "" : "s"} vacant`
+                            : `Room ${r.room_number} · Full`,
+                        disabled: vacant === 0,
+                      };
+                    }),
+                  ]}
+                />
 
                 <div>
                   <p className="mb-1.5 text-sm font-semibold text-ink">Vacant seat</p>
@@ -449,7 +407,7 @@ export function AddResidentWizard({
                   ) : vacantSeats.length === 0 ? (
                     <p className="text-sm text-muted">No vacant seats in this room.</p>
                   ) : (
-                    <div className="flex flex-wrap gap-2" role="listbox" aria-label="Vacant seats">
+                    <div id="add-resident-seats" className="flex flex-wrap gap-2" role="listbox" aria-label="Vacant seats">
                       {vacantSeats.map((s) => {
                         const selected = seatId === String(s.id);
                         return (
@@ -484,9 +442,9 @@ export function AddResidentWizard({
                   label="Joining date"
                   required
                   type="date"
+                  name="start_date"
                   value={form.start_date}
                   onChange={(e) => set("start_date", e.target.value)}
-                  onBlur={() => validateField("start_date")}
                   error={errors.start_date}
                   helperText="Rent is due 30 days after this date, then every 30 days."
                 />
@@ -501,18 +459,18 @@ export function AddResidentWizard({
                     required
                     type="number"
                     min={1}
+                    name="monthly_rent"
                     value={form.monthly_rent}
                     onChange={(e) => set("monthly_rent", Number(e.target.value))}
-                    onBlur={() => validateField("monthly_rent")}
                     error={errors.monthly_rent}
                   />
                   <Input
                     label="Security deposit paid (Rs)"
                     type="number"
                     min={0}
+                    name="security_paid"
                     value={form.security_paid}
                     onChange={(e) => set("security_paid", Number(e.target.value))}
-                    onBlur={() => validateField("security_paid")}
                     error={errors.security_paid}
                     helperText="One-time deposit, separate from monthly rent."
                   />
@@ -529,7 +487,7 @@ export function AddResidentWizard({
                           <input
                             type="checkbox"
                             checked={!!extraOn[p]}
-                            onChange={(e) => setExtraOn((o) => ({ ...o, [p]: e.target.checked }))}
+                            onChange={(e) => { setExtraOn((o) => ({ ...o, [p]: e.target.checked })); clearError(`extra_${p}`); }}
                             className="h-4 w-4 accent-[#103D30]"
                           />
                           {p}
@@ -541,7 +499,7 @@ export function AddResidentWizard({
                           placeholder="Rs/month"
                           disabled={!extraOn[p]}
                           value={extraAmount[p] ?? ""}
-                          onChange={(e) => setExtraAmount((a) => ({ ...a, [p]: e.target.value }))}
+                          onChange={(e) => { setExtraAmount((a) => ({ ...a, [p]: e.target.value })); clearError(`extra_${p}`); }}
                           aria-label={`${p} amount per month`}
                         />
                         {errors[`extra_${p}`] ? (
@@ -553,7 +511,7 @@ export function AddResidentWizard({
                       <input
                         className={`${inputCls} w-full min-w-0 sm:w-36 rounded-btn`}
                         value={customExtra}
-                        onChange={(e) => setCustomExtra(e.target.value)}
+                        onChange={(e) => { setCustomExtra(e.target.value); clearError("custom_name"); }}
                         placeholder="Custom charge name"
                         aria-label="Custom charge name"
                       />
@@ -562,7 +520,7 @@ export function AddResidentWizard({
                         type="number"
                         min={1}
                         value={customAmount}
-                        onChange={(e) => setCustomAmount(e.target.value)}
+                        onChange={(e) => { setCustomAmount(e.target.value); clearError("custom_amount"); }}
                         placeholder="Rs/month"
                         aria-label="Custom charge amount per month"
                       />

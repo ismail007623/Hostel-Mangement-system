@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import { z } from "zod";
 import { prisma } from "@/server/db";
 import { ApiError } from "@/server/envelope";
@@ -141,12 +142,13 @@ export const onboardingRequestSchema = z.object({
   phone: phoneSchema,
   guardian_phone: phoneSchema,
   cnic_number: z.string().regex(CNIC_PATTERN),
-  password: z.string().min(6).max(100),
   start_date: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .refine((v) => toISODate(parseDate(v)) === v, { message: "Invalid date" }),
-  monthly_rent: z.number().int().gt(0),
+  // Rent/security are decided by the admin at approval, not stated
+  // by the applicant; absent values are stored as 0.
+  monthly_rent: z.number().int().min(0).default(0),
   security_paid: z.number().int().min(0).default(0),
   preferred_room_type: z
     .string()
@@ -218,7 +220,8 @@ export async function createApplication(
     storedToken = token;
   }
 
-  const passwordHash = await hashPassword(payload.password);
+  // No resident login for now: random internal hash, never shown.
+  const passwordHash = await hashPassword(randomBytes(32).toString("hex"));
   const application = await prisma.$transaction(async (tx) => {
     if (inviteId !== null) {
       await tx.application.delete({ where: { id: inviteId } });

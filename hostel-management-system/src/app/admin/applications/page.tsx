@@ -37,7 +37,9 @@ export default function AdminApplicationsPage() {
   const [rows, setRows] = useState<Application[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<StatusTab>("pending");
+  // Default "all": a default pending tab counted as an active
+  // filter and showed a badge "1" with no filter applied.
+  const [tab, setTab] = useState<StatusTab>("all");
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
   const [dateFrom, setDateFrom] = useState("");
@@ -62,8 +64,6 @@ export default function AdminApplicationsPage() {
 
   const [wizard, setWizard] = useState<Application | null>(null);
   const [wizardStep, setWizardStep] = useState(1);
-  const [buildings, setBuildings] = useState<Building[]>([]);
-  const [buildingId, setBuildingId] = useState("");
   const [rooms, setRooms] = useState<Room[]>([]);
   const [roomId, setRoomId] = useState("");
   const [seats, setSeats] = useState<Seat[]>([]);
@@ -110,22 +110,23 @@ export default function AdminApplicationsPage() {
     load();
   }, [load]);
 
+  // Rooms for the approve wizard: every room in the hostel, no
+  // building picker (buildings are not shown in the UI anymore).
   useEffect(() => {
-    if (wizard !== null)
-      api<Page<Building>>("/api/v1/admin/buildings?page=1&page_size=100", { auth: true })
-        .then((d) => setBuildings(unwrapPage(d)))
-        .catch(() => undefined);
+    if (wizard === null) return;
+    api<Page<Building>>("/api/v1/admin/buildings?page=1&page_size=100", { auth: true })
+      .then(async (d) => {
+        const lists = await Promise.all(
+          unwrapPage(d).map((bd) =>
+            api<Page<Room>>(`/api/v1/admin/buildings/${bd.id}/rooms?page=1&page_size=100`, { auth: true })
+              .then((r) => unwrapPage(r))
+              .catch(() => [] as Room[]),
+          ),
+        );
+        setRooms(lists.flat());
+      })
+      .catch(() => undefined);
   }, [wizard]);
-
-  useEffect(() => {
-    if (!buildingId) return;
-    api<Page<Room>>(`/api/v1/admin/buildings/${buildingId}/rooms?page=1&page_size=100`, { auth: true }).then((d) => {
-      setRooms(unwrapPage(d));
-      setRoomId("");
-      setSeats([]);
-      setSeatId("");
-    });
-  }, [buildingId]);
 
   useEffect(() => {
     if (!roomId) return;
@@ -302,14 +303,16 @@ export default function AdminApplicationsPage() {
     setDetail(null);
     setActionError("");
     setWizardStep(1);
-    setBuildingId("");
     setRooms([]);
     setRoomId("");
     setSeats([]);
     setSeatId("");
     setJoiningDate(a.start_date);
-    setRent(String(a.monthly_rent));
-    setSecurity(String(a.security_paid));
+    // Rent/security are set by the admin here; the applicant no
+    // longer states them (stored 0), so start blank unless an old
+    // application still carries stated values.
+    setRent(a.monthly_rent > 0 ? String(a.monthly_rent) : "");
+    setSecurity(a.security_paid > 0 ? String(a.security_paid) : "");
     setExtraOn({});
     setExtraAmount({});
     setApprovedResident(null);
@@ -325,6 +328,10 @@ export default function AdminApplicationsPage() {
 
   async function approve() {
     if (!wizard || !seatId) return;
+    if (!(Number(rent) > 0)) {
+      setActionError("Enter the monthly rent for this resident first.");
+      return;
+    }
     const extras = EXTRA_PRESETS.filter((p) => extraOn[p] && Number(extraAmount[p]) > 0).map((p) => ({
       name: p,
       monthly_amount: Number(extraAmount[p]),
@@ -338,7 +345,7 @@ export default function AdminApplicationsPage() {
         body: {
           seat_id: Number(seatId),
           extras,
-          monthly_rent: Number(rent) || wizard.monthly_rent,
+          monthly_rent: Number(rent),
           security_paid: Number(security) || 0,
           start_date: joiningDate || wizard.start_date,
         },
@@ -451,8 +458,6 @@ export default function AdminApplicationsPage() {
         <ApproveApplicationWizard
           application={wizard}
           step={wizardStep}
-          buildings={buildings}
-          buildingId={buildingId}
           rooms={rooms}
           roomId={roomId}
           seats={seats}
@@ -481,7 +486,6 @@ export default function AdminApplicationsPage() {
             }
             setWizardStep(s);
           }}
-          onBuilding={setBuildingId}
           onRoom={(id) => {
             setRoomId(id);
             setSeats([]);

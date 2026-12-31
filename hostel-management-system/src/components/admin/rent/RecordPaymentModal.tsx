@@ -3,6 +3,7 @@
 import { formatDate, formatRs } from "@/lib/api";
 import { Button, ErrorBox, Input, Modal, Select } from "@/components/ui";
 import type { OverviewRow } from "./types";
+import { ProofUploadField } from "@/components/admin/payments/ProofUploadField";
 
 export function RecordPaymentModal({
   row,
@@ -10,12 +11,14 @@ export function RecordPaymentModal({
   amount,
   method,
   paymentDate,
+  proofFile,
   error,
   saving,
   onCycleId,
   onAmount,
   onMethod,
   onPaymentDate,
+  onProofFile,
   onClose,
   onSubmit,
 }: {
@@ -24,12 +27,14 @@ export function RecordPaymentModal({
   amount: string;
   method: string;
   paymentDate: string;
+  proofFile: File | null;
   error: string;
   saving: boolean;
   onCycleId: (id: number | "", remaining?: number) => void;
   onAmount: (v: string) => void;
   onMethod: (v: string) => void;
   onPaymentDate: (v: string) => void;
+  onProofFile: (f: File | null) => void;
   onClose: () => void;
   onSubmit: () => void;
 }) {
@@ -109,6 +114,7 @@ export function RecordPaymentModal({
             { value: "Bank", label: "Bank" },
           ]}
         />
+        <ProofUploadField method={method} file={proofFile} onFile={onProofFile} />
         <Input
           label="Payment date"
           type="date"

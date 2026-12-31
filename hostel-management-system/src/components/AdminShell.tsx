@@ -10,6 +10,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Boxes,
   Building2,
   CreditCard,
   FileEdit,
@@ -17,6 +18,8 @@ import {
   LayoutDashboard,
   Receipt,
   Settings,
+  Soup,
+  UserCog,
   Users,
   Wallet,
   type LucideIcon,
@@ -83,13 +86,32 @@ export function AdminShell({ children }: { children: ReactNode }) {
     icon: iconFor[href] ?? LayoutDashboard,
   });
 
+  // Billing/Mess/Staff/Inventory are named with a Coming Soon badge
+  // only (Ismail, 31 Dec 2026) — not usable pages yet, even though a
+  // billing page exists in code.
+  const comingSoon = (label: string, icon: LucideIcon) => ({
+    href: `#coming-soon-${label.toLowerCase()}`,
+    label,
+    icon,
+    comingSoon: true,
+  });
   const groups: ShellNavGroup[] = [
     { label: "Overview", items: [item("/admin/dashboard")] },
     {
       label: "Management",
-      items: [item("/admin/rooms"), item("/admin/residents"), item("/admin/applications")],
+      items: [
+        item("/admin/rooms"),
+        item("/admin/residents"),
+        item("/admin/applications"),
+        comingSoon("Mess", Soup),
+        comingSoon("Staff", UserCog),
+        comingSoon("Inventory", Boxes),
+      ],
     },
-    { label: "Finance", items: [item("/admin/rent"), item("/admin/payments"), item("/admin/billing")] },
+    {
+      label: "Finance",
+      items: [item("/admin/rent"), item("/admin/payments"), comingSoon("Billing", CreditCard)],
+    },
     { label: "Preferences", items: [item("/admin/edits"), item("/admin/settings")] },
   ];
 

@@ -142,7 +142,6 @@ export function RentTable({
                     </TableCell>
                     <TableCell className="max-w-[180px] py-2.5">
                       <span className="block break-words text-sm font-medium text-ink">{accommodation(r)}</span>
-                      <span className="block break-words text-xs text-muted">{r.building_name ?? "—"}</span>
                     </TableCell>
                     <TableCell className="whitespace-nowrap py-2.5">
                       <span className="block text-sm">
@@ -222,7 +221,6 @@ export function RentTable({
                 <RecordCardTitle>{r.full_name}</RecordCardTitle>
                 <RecordCardMeta>
                   {accommodation(r)}
-                  {r.building_name ? ` · ${r.building_name}` : ""}
                 </RecordCardMeta>
               </div>
             </div>

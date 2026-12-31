@@ -28,6 +28,12 @@ import {
 
 export const INVITE_VALID_DAYS = 7;
 
+/** Residents have no login for now: the DB column still needs a hash,
+ * so store a random one nobody knows or ever sees. */
+async function internalPasswordHash(): Promise<string> {
+  return hashPassword(randomBytes(32).toString("hex"));
+}
+
 const PHONE_PATTERN = /^03\d{9}$/;
 const CNIC_PATTERN = /^\d{5}-\d{7}-\d$/;
 
@@ -48,7 +54,6 @@ export const residentCreateSchema = z.object({
   phone: phoneSchema,
   guardian_phone: phoneSchema,
   cnic_number: z.string().regex(CNIC_PATTERN),
-  password: z.string().min(6).max(100),
   start_date: dateInput,
   monthly_rent: z.number().int().gt(0),
   security_paid: z.number().int().min(0).default(0),
@@ -84,9 +89,10 @@ export const onboardingRequestSchema = z.object({
   phone: phoneSchema,
   guardian_phone: phoneSchema,
   cnic_number: z.string().regex(CNIC_PATTERN),
-  password: z.string().min(6).max(100),
   start_date: dateInput,
-  monthly_rent: z.number().int().gt(0),
+  // Rent/security are decided by the admin at approval, not stated
+  // by the applicant; absent values are stored as 0.
+  monthly_rent: z.number().int().min(0).default(0),
   security_paid: z.number().int().min(0).default(0),
   preferred_room_type: z.string().max(20).nullish(),
 });
@@ -97,7 +103,6 @@ export type ResidentCreateInput = {
   phone: string;
   guardian_phone: string;
   cnic_number: string;
-  password: string;
   start_date: Date | string;
   monthly_rent: number;
   security_paid?: number;
@@ -129,9 +134,8 @@ export type OnboardingRequestInput = {
   phone: string;
   guardian_phone: string;
   cnic_number: string;
-  password: string;
   start_date: Date | string;
-  monthly_rent: number;
+  monthly_rent?: number;
   security_paid?: number;
   preferred_room_type?: string | null;
 };
@@ -344,7 +348,7 @@ export async function createResidentManual(
   hostelId: number,
   payload: ResidentCreateInput,
 ) {
-  const passwordHash = await hashPassword(payload.password);
+  const passwordHash = await internalPasswordHash();
   try {
     return await prisma.$transaction(async (tx) => {
       if (await tx.user.findUnique({ where: { phone: payload.phone } })) {
@@ -801,7 +805,7 @@ export async function createApplication(
   payload: OnboardingRequestInput,
   token?: string | null,
 ) {
-  const passwordHash = await hashPassword(payload.password);
+  const passwordHash = await internalPasswordHash();
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`
       SELECT pg_advisory_xact_lock(hashtext(${`application:${payload.cnic_number}`}))
@@ -865,7 +869,7 @@ export async function createApplication(
         cnicNumber: payload.cnic_number,
         passwordHash,
         startDate: normalizeDate(payload.start_date),
-        monthlyRent: payload.monthly_rent,
+        monthlyRent: payload.monthly_rent ?? 0,
         securityPaid: payload.security_paid ?? 0,
         preferredRoomType: payload.preferred_room_type ?? null,
         status: "pending",
@@ -981,6 +985,11 @@ export async function approveApplication(
       if (!application) throw new ApiError(404, "Application not found");
       if (application.status !== "pending") {
         throw new ApiError(400, "Application is not pending");
+      }
+      // Rent is decided by the admin at approval (the applicant no
+      // longer states it), so it must be a real amount here.
+      if (!((overrides.monthly_rent ?? application.monthlyRent) > 0)) {
+        throw new ApiError(400, "Enter the monthly rent for this resident first");
       }
       if (await tx.user.findUnique({ where: { phone: application.phone } })) {
         throw new ApiError(400, "Phone already registered");

@@ -197,7 +197,9 @@ function accountDict(account: HostelPaymentAccount | null, method: string) {
     account_number: account ? account.accountNumber : null,
     wallet_number: account ? account.walletNumber : null,
     instructions: account ? account.instructions : null,
-    is_active: account ? account.isActive : true,
+    // No row yet = not set up: only Cash starts active, the rest
+    // need their details first.
+    is_active: account ? account.isActive : method === "Cash",
   };
 }
 
@@ -367,6 +369,30 @@ export async function updatePaymentAccounts(
 ) {
   await hostelOrThrow(hostelId);
   const accounts = await accountsByMethod(hostelId);
+  // A method cannot be Active with empty required details: Bank
+  // needs account title + number, wallets need title + wallet number.
+  for (const item of payload.accounts) {
+    const existing = accounts.get(item.method);
+    const merged = {
+      accountTitle: item.account_title ?? existing?.accountTitle ?? null,
+      accountNumber: item.account_number ?? existing?.accountNumber ?? null,
+      walletNumber: item.wallet_number ?? existing?.walletNumber ?? null,
+      isActive: item.is_active ?? existing?.isActive ?? item.method === "Cash",
+    };
+    if (!merged.isActive) continue;
+    if (item.method === "Bank" && !(merged.accountTitle ?? "").trim()) {
+      throw new ApiError(400, "Bank cannot be active without an account title");
+    }
+    if (item.method === "Bank" && !(merged.accountNumber ?? "").trim()) {
+      throw new ApiError(400, "Bank cannot be active without an account number / IBAN");
+    }
+    if ((item.method === "Easypaisa" || item.method === "JazzCash") && !(merged.accountTitle ?? "").trim()) {
+      throw new ApiError(400, `${item.method} cannot be active without an account title`);
+    }
+    if ((item.method === "Easypaisa" || item.method === "JazzCash") && !(merged.walletNumber ?? "").trim()) {
+      throw new ApiError(400, `${item.method} cannot be active without a mobile wallet number`);
+    }
+  }
   const audits: AuditRow[] = [];
   await prisma.$transaction(async (tx) => {
     for (const item of payload.accounts) {

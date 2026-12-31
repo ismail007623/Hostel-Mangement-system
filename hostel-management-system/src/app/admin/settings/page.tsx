@@ -313,6 +313,13 @@ export default function AdminSettingsPage() {
 
   function submitPayments(e: FormEvent) {
     e.preventDefault();
+    const invalid = accounts.find((a) => a.is_active && missingDetails(a));
+    if (invalid) {
+      setError(
+        `${METHOD_LABELS[invalid.method]} cannot be active without ${missingDetails(invalid)}. Fill it or turn the method off.`,
+      );
+      return;
+    }
     if (accountsDetailsChanged()) {
       setConfirmAccounts(true);
       return;
@@ -360,7 +367,28 @@ export default function AdminSettingsPage() {
     }
   }
 
+  function missingDetails(a: PaymentAccount): string {
+    if (a.method === "Bank") {
+      if (!str(a.account_title).trim()) return "account title";
+      if (!str(a.account_number).trim()) return "account number / IBAN";
+    }
+    if (a.method === "Easypaisa" || a.method === "JazzCash") {
+      if (!str(a.account_title).trim()) return "account title";
+      if (!str(a.wallet_number).trim()) return "mobile wallet number";
+    }
+    return "";
+  }
+
   function setAccountField(method: string, field: keyof PaymentAccount, value: string | boolean) {
+    // A method cannot be switched Active with empty required details.
+    if (field === "is_active" && value === true) {
+      const account = accounts.find((a) => a.method === method);
+      const missing = account ? missingDetails(account) : "";
+      if (missing) {
+        setError(`${METHOD_LABELS[method]} cannot be active without ${missing}. Fill it first, then turn it on.`);
+        return;
+      }
+    }
     setAccounts((prev) => prev.map((a) => (a.method === method ? { ...a, [field]: value } : a)));
   }
 

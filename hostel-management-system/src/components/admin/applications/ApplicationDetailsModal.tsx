@@ -1,6 +1,6 @@
 "use client";
 
-import { formatDate, formatRs } from "@/lib/api";
+import { formatDate } from "@/lib/api";
 import type { PersonCardData } from "@/components/PersonCard";
 import { Button, Loading, Modal, StatusPill } from "@/components/ui";
 import { DetailActions } from "@/components/responsive/DetailActions";
@@ -36,7 +36,7 @@ export function ApplicationDetailsModal({
 }) {
   const pending = application.status === "pending";
   const personAccommodation = person
-    ? [person.building_name, person.room_number ? `Room ${person.room_number}` : "", person.seat_label]
+    ? [person.room_number ? `Room ${person.room_number}` : "", person.seat_label]
         .filter(Boolean)
         .join(" · ")
     : "";
@@ -87,11 +87,9 @@ export function ApplicationDetailsModal({
           <DetailRow label="Guardian phone" value={application.guardian_phone} />
         </DetailSection>
 
-        <DetailSection title="Preferences & stated charges" columns={2}>
+        <DetailSection title="Preferences" columns={2}>
           <DetailRow label="Preferred accommodation" value={application.preferred_room_type ?? "—"} />
           <DetailRow label="Joining date (stated)" value={formatDate(application.start_date)} />
-          <DetailRow label="Monthly rent (stated)" value={`${formatRs(application.monthly_rent)}/mo`} />
-          <DetailRow label="Security (stated)" value={formatRs(application.security_paid)} />
         </DetailSection>
 
         {(application.reviewed_at || application.reject_reason) && (

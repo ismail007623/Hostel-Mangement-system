@@ -351,7 +351,7 @@ export default function AdminEditsPage() {
                         </span>
                       </TableCell>
                       <TableCell>
-                        {r.building_name ? `${r.building_name} · Room ${r.room_number ?? "—"}` : "—"}
+                        {r.room_number ? `Room ${r.room_number}` : "—"}
                         {r.seat_label ? ` · ${r.seat_label}` : ""}
                       </TableCell>
                       <TableCell>
@@ -425,8 +425,8 @@ export default function AdminEditsPage() {
                 <RecordCardRow
                   label="Room"
                   value={
-                    r.building_name
-                      ? `${r.building_name} · Room ${r.room_number ?? "—"}${r.seat_label ? ` · ${r.seat_label}` : ""}`
+                    r.room_number
+                      ? `Room ${r.room_number}${r.seat_label ? ` · ${r.seat_label}` : ""}`
                       : "—"
                   }
                 />
@@ -486,7 +486,7 @@ export default function AdminEditsPage() {
               status={<StatusPill status={detail.status} />}
               meta={[
                 detail.phone,
-                detail.building_name ? `${detail.building_name}, Room ${detail.room_number ?? "—"}` : "",
+                detail.room_number ? `Room ${detail.room_number}` : "",
                 detail.seat_label ?? "",
               ]
                 .filter(Boolean)

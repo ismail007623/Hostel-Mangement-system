@@ -63,6 +63,8 @@ export interface ResidentRow {
   id: number;
   full_name: string;
   phone: string;
+  room_number?: string | null;
+  seat_label?: string | null;
 }
 
 export const METHODS = ["JazzCash", "Easypaisa", "Bank", "Cash", "Other"];

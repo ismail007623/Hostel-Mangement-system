@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   BedSingle,
-  Building2,
   Calendar,
   CheckCircle2,
   Copy,
@@ -214,7 +213,6 @@ export function PaymentDetailModal({
           <IconRow icon={User} label="Resident" value={payment.full_name} />
           <IconRow icon={Phone} label="Phone" value={payment.phone} />
           <IconRow icon={BedSingle} label="Room" value={roomLine || "—"} />
-          <IconRow icon={Building2} label="Building" value={payment.building_name ?? "—"} />
           <IconRow
             icon={Wallet}
             label="Method"

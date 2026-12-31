@@ -53,7 +53,6 @@ export const EMPTY_FORM = {
   phone: "",
   guardian_phone: "",
   cnic_number: "",
-  password: "",
   start_date: new Date().toISOString().slice(0, 10),
   monthly_rent: 8000,
   security_paid: 0,
@@ -78,7 +77,7 @@ export function initials(name: string): string {
 
 export function formatAccommodation(loc?: SeatLocation | null): string {
   if (!loc) return "—";
-  return [loc.building, loc.room ? `Room ${loc.room}` : "", loc.seat].filter(Boolean).join(" · ");
+  return [loc.room ? `Room ${loc.room}` : "", loc.seat].filter(Boolean).join(" · ");
 }
 
 /** Mask phone to 03XXXXXXXXX digits only. */

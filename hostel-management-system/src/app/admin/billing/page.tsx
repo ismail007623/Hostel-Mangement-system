@@ -31,6 +31,24 @@ interface BillingData {
 const PLAN_LABEL: Record<string, string> = { starter: "Starter", growth: "Growth", pro: "Pro" };
 
 export default function BillingPage() {
+  // Coming Soon for now (Ismail, 31 Dec 2026): the billing page is
+  // built but must not be usable yet, even by direct URL.
+  return (
+    <AdminShell>
+      <Card className="mx-auto mt-10 max-w-md text-center">
+        <h1 className="text-lg font-semibold text-ink">Billing</h1>
+        <p className="mt-2 inline-block rounded-full bg-active px-2 py-0.5 text-xs font-semibold text-brand">
+          Coming Soon
+        </p>
+        <p className="mt-3 text-sm text-muted">
+          Subscription billing is not open yet. Your hostel keeps running as it is.
+        </p>
+      </Card>
+    </AdminShell>
+  );
+}
+
+function BillingPageBuilt() {
   const [data, setData] = useState<BillingData | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");

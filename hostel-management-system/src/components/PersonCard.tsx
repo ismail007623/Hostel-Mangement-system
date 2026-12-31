@@ -30,7 +30,7 @@ export interface PersonCardData {
 }
 
 export default function PersonCard({ person }: { person: PersonCardData }) {
-  const room = [person.building_name, person.portion_name, person.room_number ? `Room ${person.room_number}` : "", person.seat_label]
+  const room = [person.portion_name, person.room_number ? `Room ${person.room_number}` : "", person.seat_label]
     .filter(Boolean)
     .join(" · ");
   const monthlyTotal =

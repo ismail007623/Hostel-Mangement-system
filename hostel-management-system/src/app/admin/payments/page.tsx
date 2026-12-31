@@ -19,6 +19,7 @@ import { PaymentsTable } from "@/components/admin/payments/PaymentsTable";
 import { PaymentDetailModal } from "@/components/admin/payments/PaymentDetailModal";
 import { PaymentReasonModal } from "@/components/admin/payments/PaymentReasonModal";
 import { RecordPaymentModal } from "@/components/admin/payments/RecordPaymentModal";
+import { proofError } from "@/components/admin/payments/ProofUploadField";
 import {
   DIGITAL_METHODS,
   PAGE_SIZE,
@@ -46,7 +47,6 @@ function AdminPaymentsPageContent() {
     validStatus(searchParams.get("status")) ?? "all",
   );
   const [search, setSearch] = useState("");
-  const [building, setBuilding] = useState("");
   const [room, setRoom] = useState("");
   const [method, setMethod] = useState("");
   const [page, setPage] = useState(1);
@@ -75,6 +75,7 @@ function AdminPaymentsPageContent() {
   const [recordTxn, setRecordTxn] = useState("");
   const [recordDate, setRecordDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [recordRemarks, setRecordRemarks] = useState("");
+  const [recordProof, setRecordProof] = useState<File | null>(null);
   const [recordError, setRecordError] = useState("");
   const [recordDone, setRecordDone] = useState<{ reference: string }[] | null>(null);
 
@@ -108,21 +109,10 @@ function AdminPaymentsPageContent() {
     router.replace(q ? `${pathname}?${q}` : pathname);
   }, [statusFilter, from, to, initialRange, pathname, router]);
 
-  const buildings = useMemo(
-    () => [...new Set(rows.map((r) => r.building_name).filter((b): b is string => Boolean(b)))].sort(),
-    [rows],
-  );
   const rooms = useMemo(
     () =>
-      [
-        ...new Set(
-          rows
-            .filter((r) => !building || r.building_name === building)
-            .map((r) => r.room_number)
-            .filter((x): x is string => Boolean(x)),
-        ),
-      ].sort(),
-    [rows, building],
+      [...new Set(rows.map((r) => r.room_number).filter((x): x is string => Boolean(x)))].sort(),
+    [rows],
   );
 
   const visibleRows = useMemo(() => {
@@ -133,14 +123,13 @@ function AdminPaymentsPageContent() {
         const hay = `${p.full_name} ${p.phone} ${p.reference ?? ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
-      if (building && p.building_name !== building) return false;
       if (room && p.room_number !== room) return false;
       if (method && p.method !== method) return false;
       if (from && (p.payment_date ?? "") < from) return false;
       if (to && (p.payment_date ?? "") > to) return false;
       return true;
     });
-  }, [rows, statusFilter, search, building, room, method, from, to]);
+  }, [rows, statusFilter, search, room, method, from, to]);
 
   const pageCount = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount);
@@ -148,7 +137,6 @@ function AdminPaymentsPageContent() {
 
   const filtersActive =
     Boolean(search.trim()) ||
-    Boolean(building) ||
     Boolean(room) ||
     Boolean(method) ||
     statusFilter !== "all" ||
@@ -157,7 +145,6 @@ function AdminPaymentsPageContent() {
 
   function clearFilters() {
     setSearch("");
-    setBuilding("");
     setRoom("");
     setMethod("");
     setStatusFilter("all");
@@ -230,7 +217,7 @@ function AdminPaymentsPageContent() {
           p.reference,
           p.full_name,
           p.phone,
-          [p.building_name, p.room_number ? `Room ${p.room_number}` : null, p.seat_label].filter(Boolean).join(" "),
+          [p.room_number ? `Room ${p.room_number}` : null, p.seat_label].filter(Boolean).join(" "),
           p.cycle ? `${p.cycle.start_date} to ${p.cycle.due_date}` : "",
           p.amount,
           p.method,
@@ -256,6 +243,7 @@ function AdminPaymentsPageContent() {
 
   async function openRecord() {
     setRecordOpen(true);
+    setRecordProof(null);
     setRecordDone(null);
     setRecordError("");
     if (residents.length === 0) {
@@ -321,21 +309,37 @@ function AdminPaymentsPageContent() {
     if (DIGITAL_METHODS.includes(recordMethod) && !recordTxn.trim()) {
       return setRecordError(`A transaction reference is required for ${recordMethod}.`);
     }
+    const pErr = DIGITAL_METHODS.includes(recordMethod) ? proofError(recordProof) : "";
+    if (pErr) return setRecordError(pErr);
     setBusy(true);
     try {
-      const data = await api<{ payments: { reference: string }[] }>(`/api/v1/admin/payments`, {
-        method: "POST",
-        auth: true,
-        body: {
-          resident_id: Number(recordResident),
-          amount: recordAmountNum,
-          method: recordMethod,
-          payment_date: recordDate,
-          transaction_ref: recordTxn.trim() || null,
-          method_detail: recordMethodDetail.trim() || null,
-          remarks: recordRemarks.trim() || null,
-        },
-      });
+      let data: { payments: { reference: string }[] };
+      if (DIGITAL_METHODS.includes(recordMethod) && recordProof) {
+        const form = new FormData();
+        form.set("resident_id", recordResident);
+        form.set("amount", String(recordAmountNum));
+        form.set("method", recordMethod);
+        form.set("payment_date", recordDate);
+        if (recordTxn.trim()) form.set("transaction_ref", recordTxn.trim());
+        if (recordMethodDetail.trim()) form.set("method_detail", recordMethodDetail.trim());
+        if (recordRemarks.trim()) form.set("remarks", recordRemarks.trim());
+        form.set("screenshot", recordProof);
+        data = await api(`/api/v1/admin/payments`, { method: "POST", auth: true, formData: form });
+      } else {
+        data = await api(`/api/v1/admin/payments`, {
+          method: "POST",
+          auth: true,
+          body: {
+            resident_id: Number(recordResident),
+            amount: recordAmountNum,
+            method: recordMethod,
+            payment_date: recordDate,
+            transaction_ref: recordTxn.trim() || null,
+            method_detail: recordMethodDetail.trim() || null,
+            remarks: recordRemarks.trim() || null,
+          },
+        });
+      }
       setRecordDone(data.payments.map((p) => ({ reference: p.reference })));
       success(t.saved);
       load();
@@ -355,6 +359,7 @@ function AdminPaymentsPageContent() {
     setRecordMethodDetail("");
     setRecordTxn("");
     setRecordRemarks("");
+    setRecordProof(null);
     setRecordDone(null);
     setRecordError("");
   }
@@ -399,13 +404,6 @@ function AdminPaymentsPageContent() {
         }}
         onTo={(v) => {
           setTo(v);
-          setPage(1);
-        }}
-        building={building}
-        buildings={buildings}
-        onBuilding={(v) => {
-          setBuilding(v);
-          setRoom("");
           setPage(1);
         }}
         room={room}
@@ -525,6 +523,7 @@ function AdminPaymentsPageContent() {
           txn={recordTxn}
           paymentDate={recordDate}
           remarks={recordRemarks}
+          proofFile={recordProof}
           error={recordError}
           saving={busy}
           openCycles={openCycles}
@@ -538,6 +537,7 @@ function AdminPaymentsPageContent() {
           onTxn={setRecordTxn}
           onPaymentDate={setRecordDate}
           onRemarks={setRecordRemarks}
+          onProofFile={setRecordProof}
           onSubmit={() => void submitRecord()}
         />
       ) : null}

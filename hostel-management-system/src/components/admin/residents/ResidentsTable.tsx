@@ -23,7 +23,6 @@ function accommodation(r: ResidentRow, loc?: SeatLocation): string {
   if (loc) return formatAccommodation(loc);
   // Fallback to fields on the row itself (seat lookup may not have loaded).
   const parts = [
-    r.building_name ?? "",
     r.room_number ? `Room ${r.room_number}` : "",
     r.seat_label ?? "",
   ].filter(Boolean);

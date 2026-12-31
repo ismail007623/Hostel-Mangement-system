@@ -110,7 +110,6 @@ export function RentLedgerModal({
             />
             <div className="mt-3">
               <AccomChips
-                building={ledger.building_name ?? undefined}
                 room={ledger.room_number ?? undefined}
                 seat={ledger.seat_label ?? undefined}
                 variant="tiles"
