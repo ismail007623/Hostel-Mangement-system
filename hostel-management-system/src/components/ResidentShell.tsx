@@ -24,6 +24,7 @@ export function ResidentShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [ok, setOk] = useState(false);
   const [name, setName] = useState("");
+  const [hostelName, setHostelName] = useState("");
 
   useEffect(() => {
     const session = loadSession();
@@ -31,13 +32,14 @@ export function ResidentShell({ children }: { children: ReactNode }) {
       router.replace("/login");
       return;
     }
-    api<{ role: string; full_name: string }>("/api/v1/auth/me", { auth: true })
+    api<{ role: string; full_name: string; hostel_name?: string }>("/api/v1/auth/me", { auth: true })
       .then((me) => {
         if (me.role !== "resident") {
           router.replace(me.role === "admin" ? "/admin/dashboard" : "/login");
           return;
         }
         setName(me.full_name);
+        setHostelName(me.hostel_name ?? "");
         setOk(true);
       })
       .catch(() => router.replace("/login"));
@@ -83,7 +85,7 @@ export function ResidentShell({ children }: { children: ReactNode }) {
   ];
 
   return (
-    <ShellLayout title={title} groups={groups} name={name} roleLabel={t.resident}>
+    <ShellLayout title={title} groups={groups} hostelName={hostelName} name={name} roleLabel={t.resident}>
       {children}
     </ShellLayout>
   );

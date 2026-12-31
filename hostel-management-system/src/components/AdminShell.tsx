@@ -35,6 +35,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [ok, setOk] = useState(false);
   const [name, setName] = useState("");
+  const [hostelName, setHostelName] = useState("");
 
   useEffect(() => {
     const session = loadSession();
@@ -42,13 +43,14 @@ export function AdminShell({ children }: { children: ReactNode }) {
       router.replace("/login");
       return;
     }
-    api<{ role: string; full_name: string }>("/api/v1/auth/me", { auth: true })
+    api<{ role: string; full_name: string; hostel_name?: string }>("/api/v1/auth/me", { auth: true })
       .then((me) => {
         if (me.role !== "admin") {
           router.replace(me.role === "resident" ? "/resident/home" : "/login");
           return;
         }
         setName(me.full_name);
+        setHostelName(me.hostel_name ?? "");
         setOk(true);
       })
       .catch(() => router.replace("/login"));
@@ -122,6 +124,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       title={title}
       subtitle={subtitle}
       groups={groups}
+      hostelName={hostelName}
       name={name}
       roleLabel={t.admin}
       isAdmin

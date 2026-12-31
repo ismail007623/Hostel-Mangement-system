@@ -8,10 +8,10 @@ import { clearRateLimit, clientIp, rateLimit } from "@/server/rateLimit";
 // sends a role. Frontend redirects by the returned role.
 export const POST = handle(async (req) => {
   const payload = await parseBody(req, loginRequestSchema);
-  const key = `login:${clientIp(req)}:${payload.phone}`;
-  rateLimit(key, 5, 15 * 60 * 1000); // 5 attempts / 15 min per IP+phone
+  const key = `login:${clientIp(req)}:${payload.identifier}`;
+  rateLimit(key, 5, 15 * 60 * 1000); // 5 attempts / 15 min per IP+identifier
   try {
-    const data = await login(payload.phone, payload.password);
+    const data = await login(payload.identifier, payload.password);
     clearRateLimit(key);
     return ok(data, "Login successful");
   } catch (err) {

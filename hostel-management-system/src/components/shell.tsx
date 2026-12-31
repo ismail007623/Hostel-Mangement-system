@@ -53,6 +53,7 @@ export interface ShellNavGroup {
 
 function SidebarContent({
   groups,
+  hostelName,
   name,
   roleLabel,
   onNavigate,
@@ -60,6 +61,7 @@ function SidebarContent({
   onToggleCollapse,
 }: {
   groups: ShellNavGroup[];
+  hostelName: string;
   name: string;
   roleLabel: string;
   onNavigate: () => void;
@@ -81,11 +83,11 @@ function SidebarContent({
       <div className={`shrink-0 pt-5 ${collapsed ? "px-2" : "px-4"}`}>
         <div className={`flex items-center ${collapsed ? "justify-center" : "gap-2.5"}`}>
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand text-lg font-semibold text-white">
-            T
+            {(hostelName.trim()[0] ?? "H").toUpperCase()}
           </span>
           {!collapsed ? (
             <span className="min-w-0 flex-1 leading-tight">
-              <span className="block truncate text-[15px] font-semibold text-ink">Taqwa Boys Hostel</span>
+              <span className="block truncate text-[15px] font-semibold text-ink">{hostelName}</span>
             </span>
           ) : null}
           {onToggleCollapse ? (
@@ -206,6 +208,7 @@ export function ShellLayout({
   title,
   subtitle,
   groups,
+  hostelName = "Hostel Munshi",
   name,
   roleLabel,
   children,
@@ -215,6 +218,8 @@ export function ShellLayout({
   /** Optional mobile subtitle under the page title (admin). */
   subtitle?: string;
   groups: ShellNavGroup[];
+  /** Logged-in user's own hostel name (from /auth/me). */
+  hostelName?: string;
   name: string;
   roleLabel: string;
   children: ReactNode;
@@ -271,6 +276,7 @@ export function ShellLayout({
       >
         <SidebarContent
           groups={groups}
+          hostelName={hostelName}
           name={name}
           roleLabel={roleLabel}
           onNavigate={() => undefined}
@@ -300,7 +306,7 @@ export function ShellLayout({
               </button>
             </div>
             <div className="min-h-0 flex-1">
-              <SidebarContent groups={groups} name={name} roleLabel={roleLabel} onNavigate={() => setDrawerOpen(false)} />
+              <SidebarContent groups={groups} hostelName={hostelName} name={name} roleLabel={roleLabel} onNavigate={() => setDrawerOpen(false)} />
             </div>
           </aside>
         </div>
@@ -328,7 +334,7 @@ export function ShellLayout({
           {isAdmin ? (
             <>
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand text-sm font-semibold text-white md:hidden">
-                T
+                {(hostelName.trim()[0] ?? "H").toUpperCase()}
               </span>
               <span className="min-w-0 flex-1 md:text-base">
                 <span className="block truncate text-[15px] font-bold leading-tight text-ink md:hidden">{title}</span>

@@ -128,10 +128,10 @@ export async function api<T>(
 }
 
 /** POST /login — role comes from the database, never from the client. */
-export async function login(phone: string, password: string): Promise<Session> {
+export async function login(identifier: string, password: string): Promise<Session> {
   const data = await api<Record<string, unknown>>("/api/v1/auth/login", {
     method: "POST",
-    body: { phone, password },
+    body: { identifier, password },
   });
   const session: Session = {
     accessToken: String(data.access_token),

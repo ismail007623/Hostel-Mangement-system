@@ -1,5 +1,6 @@
 
 import { requireUser } from "@/server/auth";
+import { prisma } from "@/server/db";
 import { ApiError, handle, ok } from "@/server/envelope";
 
 // GET /api/v1/auth/me — the logged-in user's info
@@ -7,6 +8,10 @@ import { ApiError, handle, ok } from "@/server/envelope";
 export const GET = handle(async (req) => {
   try {
     const currentUser = await requireUser(req);
+    const hostel = await prisma.hostel.findUnique({
+      where: { id: currentUser.hostelId },
+      select: { name: true },
+    });
     return ok(
       {
         user_id: currentUser.id,
@@ -14,6 +19,8 @@ export const GET = handle(async (req) => {
         role: currentUser.role,
         full_name: currentUser.fullName,
         phone: currentUser.phone,
+        email: currentUser.email,
+        hostel_name: hostel?.name ?? "",
       },
       "User fetched successfully",
     );

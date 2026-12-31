@@ -18,7 +18,10 @@ export default function SignupPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => {
-    setForm({ ...form, [k]: e.target.value });
+    // Functional update: browser autofill fires several change
+    // events in a row; spreading stale `form` wiped earlier fields
+    // (mobile number cleared after submit, 31 Dec screenshot).
+    setForm((prev) => ({ ...prev, [k]: e.target.value }));
     setFieldErrors((prev) => ({ ...prev, [k]: "" }));
   };
 

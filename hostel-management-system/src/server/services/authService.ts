@@ -2,8 +2,8 @@ import { z } from "zod";
 import type { User } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { ApiError } from "@/server/envelope";
-import { phoneSchema } from "@/lib/phone";
-import { emailSchema } from "@/lib/email";
+import { normalizePhone, phoneSchema } from "@/lib/phone";
+import { emailSchema, normalizeEmail } from "@/lib/email";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { sendOtpEmail } from "@/server/email";
 import {
@@ -23,10 +23,27 @@ import {
 export const PHONE_PATTERN = /^03\d{9}$/;
 export const CNIC_PATTERN = /^\d{5}-\d{7}-\d$/;
 
-export const loginRequestSchema = z.object({
-  phone: phoneSchema,
-  password: z.string().min(6, "Enter your password").max(100),
-});
+export const IDENTIFIER_MESSAGE =
+  "Enter a valid mobile number or email, e.g. 03001234567 or you@example.com";
+
+/** Login identifier: mobile number (any +92/03 format) OR email.
+    Normalized to canonical 03XXXXXXXXX or lowercase email.
+    Legacy `phone` field still accepted. */
+export const loginRequestSchema = z
+  .object({
+    identifier: z.string().optional(),
+    phone: z.string().optional(),
+    password: z.string().min(6, "Enter your password").max(100),
+  })
+  .transform((v, ctx) => {
+    const raw = (v.identifier ?? v.phone ?? "").trim();
+    const normalized = raw.includes("@") ? normalizeEmail(raw) : normalizePhone(raw);
+    if (!normalized) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["identifier"], message: IDENTIFIER_MESSAGE });
+      return z.NEVER;
+    }
+    return { identifier: normalized, password: v.password };
+  });
 
 export const refreshRequestSchema = z.object({
   refresh_token: z.string().min(10),
@@ -63,14 +80,16 @@ async function issueTokens(user: User): Promise<TokenResponse> {
   };
 }
 
-/** Verify phone + password and issue access + refresh tokens. */
-export async function login(phone: string, password: string): Promise<TokenResponse> {
-  const user = await prisma.user.findUnique({ where: { phone } });
+/** Verify mobile-or-email + password and issue tokens. */
+export async function login(identifier: string, password: string): Promise<TokenResponse> {
+  const user = identifier.includes("@")
+    ? await prisma.user.findUnique({ where: { email: identifier } })
+    : await prisma.user.findUnique({ where: { phone: identifier } });
   if (!user || !user.isActive) {
-    throw new ApiError(401, "Invalid phone or password");
+    throw new ApiError(401, "Invalid mobile number/email or password");
   }
   if (!(await verifyPassword(password, user.passwordHash))) {
-    throw new ApiError(401, "Invalid phone or password");
+    throw new ApiError(401, "Invalid mobile number/email or password");
   }
   return issueTokens(user);
 }
