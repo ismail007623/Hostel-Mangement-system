@@ -74,6 +74,7 @@ model User {
   role             String   @default("resident") @db.VarChar(20)
   fullName         String   @map("full_name") @db.VarChar(200)
   phone            String   @unique @db.VarChar(20)
+  email            String?  @unique @db.VarChar(200)
   passwordHash     String   @map("password_hash") @db.VarChar(255)
   refreshTokenHash String?  @map("refresh_token_hash") @db.VarChar(255)
   isActive         Boolean  @default(true) @map("is_active")
@@ -88,6 +89,7 @@ model User {
   editsReviewed   ProfileEditRequest[] @relation("EditReviewedBy")
   auditLogs       SettingAuditLog[]
   transfersMade   ResidentTransfer[]
+  otpCodes        OtpCode[]
 
   @@index([hostelId])
   @@map("users")
@@ -190,6 +192,8 @@ model Resident {
   transfers   ResidentTransfer[]
 
   @@index([hostelId])
+  @@index([hostelId, status])
+  @@index([hostelId, startDate])
   @@map("residents")
 }
 
@@ -218,6 +222,7 @@ model Application {
   @@index([phone])
   @@index([cnicNumber])
   @@index([inviteToken])
+  @@index([hostelId, status])
   @@map("applications")
 }
 
@@ -242,6 +247,8 @@ model RentCycle {
   @@unique([residentId, startDate], map: "uq_rent_cycle_resident_start")
   @@index([residentId])
   @@index([hostelId])
+  @@index([hostelId, startDate])
+  @@index([hostelId, dueDate])
   @@map("rent_cycles")
 }
 
@@ -319,6 +326,7 @@ model Payment {
   @@index([residentId])
   @@index([rentCycleId])
   @@index([hostelId])
+  @@index([hostelId, status, paymentDate])
   @@index([reference])
   @@map("payments")
 }
@@ -480,4 +488,22 @@ model PasswordResetRequest {
 
   @@index([phone])
   @@map("password_reset_requests")
+}
+
+model OtpCode {
+  id         Int       @id @default(autoincrement())
+  userId     Int       @map("user_id")
+  email      String    @db.VarChar(200)
+  codeHash   String    @map("code_hash") @db.VarChar(128)
+  purpose    String    @default("password_reset") @db.VarChar(30)
+  attempts   Int       @default(0)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, consumedAt])
+  @@index([email])
+  @@map("otp_codes")
 }

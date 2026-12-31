@@ -126,13 +126,14 @@ export async function cycleAdjustments(cycleId: number, db: DbClient = prisma) {
     where: { rentCycleId: cycleId },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
+  const creatorIds = [...new Set(rows.map((a) => a.createdBy).filter((id): id is number => id !== null))];
+  const creators = creatorIds.length
+    ? await db.user.findMany({ where: { id: { in: creatorIds } }, select: { id: true, fullName: true } })
+    : [];
+  const creatorName = new Map(creators.map((u) => [u.id, u.fullName]));
   const out = [];
   for (const a of rows) {
-    let by: string | null = null;
-    if (a.createdBy) {
-      const user = await db.user.findUnique({ where: { id: a.createdBy } });
-      by = user ? user.fullName : null;
-    }
+    const by: string | null = a.createdBy ? (creatorName.get(a.createdBy) ?? null) : null;
     out.push({
       id: a.id,
       kind: a.kind,
@@ -146,6 +147,24 @@ export async function cycleAdjustments(cycleId: number, db: DbClient = prisma) {
   return out;
 }
 
+/** Batch: signed adjustment totals for many cycles in ONE groupBy query. */
+export async function adjustmentsTotalsMap(
+  cycleIds: number[],
+  db: DbClient = prisma,
+): Promise<Map<number, number>> {
+  const map = new Map<number, number>();
+  if (cycleIds.length === 0) return map;
+  const rows = await db.rentAdjustment.groupBy({
+    by: ["rentCycleId"],
+    where: { rentCycleId: { in: cycleIds } },
+    _sum: { amount: true },
+  });
+  for (const row of rows) {
+    if (row.rentCycleId !== null) map.set(row.rentCycleId, row._sum.amount ?? 0);
+  }
+  return map;
+}
+
 /** Signed sum of a cycle's adjustments (charges minus discounts). */
 export async function adjustmentsTotal(cycleId: number, db: DbClient = prisma): Promise<number> {
   const agg = await db.rentAdjustment.aggregate({
@@ -156,12 +175,20 @@ export async function adjustmentsTotal(cycleId: number, db: DbClient = prisma): 
 }
 
 /** Serialize one cycle with computed remaining, statuses and deadline. */
-export async function serializeCycle(cycle: RentCycle, db: DbClient = prisma) {
-  const [, grace] = await getHostelSettings(cycle.hostelId, db);
-  const adjTotal = await adjustmentsTotal(cycle.id, db);
+export async function serializeCycle(
+  cycle: RentCycle,
+  db: DbClient = prisma,
+  preloaded?: { grace: number; adjTotal: number; residentRent: number | null },
+) {
+  const grace = preloaded ? preloaded.grace : (await getHostelSettings(cycle.hostelId, db))[1];
+  const adjTotal = preloaded ? preloaded.adjTotal : await adjustmentsTotal(cycle.id, db);
   const pay = paymentStatus(cycle, adjTotal);
   const timing = timingStatus(cycle, grace);
-  const resident = await db.resident.findUnique({ where: { id: cycle.residentId } });
+  const resident = preloaded
+    ? preloaded.residentRent !== null
+      ? { monthlyRent: preloaded.residentRent }
+      : null
+    : await db.resident.findUnique({ where: { id: cycle.residentId }, select: { monthlyRent: true } });
   // Frozen snapshot first; fall back to the resident's current rent
   // only for cycles created before snapshots existed.
   const base =
@@ -196,6 +223,35 @@ export async function serializeCycle(cycle: RentCycle, db: DbClient = prisma) {
 }
 
 export type SerializedCycle = Awaited<ReturnType<typeof serializeCycle>>;
+
+/** Serialize many cycles with 2 queries total (settings + groupBy), not 3 per cycle. */
+export async function serializeCycles(
+  cycles: RentCycle[],
+  residentRentById?: Map<number, number>,
+  db: DbClient = prisma,
+): Promise<SerializedCycle[]> {
+  if (cycles.length === 0) return [];
+  const [, grace] = await getHostelSettings(cycles[0].hostelId, db);
+  const adjMap = await adjustmentsTotalsMap(cycles.map((c) => c.id), db);
+  let rentMap = residentRentById;
+  if (!rentMap && cycles.some((c) => c.baseAmount === null)) {
+    const ids = [...new Set(cycles.map((c) => c.residentId))];
+    const residents = await db.resident.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, monthlyRent: true },
+    });
+    rentMap = new Map(residents.map((r) => [r.id, r.monthlyRent]));
+  }
+  return Promise.all(
+    cycles.map((c) =>
+      serializeCycle(c, db, {
+        grace,
+        adjTotal: adjMap.get(c.id) ?? 0,
+        residentRent: rentMap?.get(c.residentId) ?? null,
+      }),
+    ),
+  );
+}
 
 /** (base rent, extras, monthly total) for a resident right now. */
 async function cycleTotals(
@@ -315,9 +371,7 @@ export async function listCyclesForResident(residentId: number, db: DbClient = p
     where: { residentId },
     orderBy: [{ startDate: "desc" }, { id: "desc" }],
   });
-  const out = [];
-  for (const c of rows) out.push(await serializeCycle(c, db));
-  return out;
+  return serializeCycles(rows, undefined, db);
 }
 
 /**
@@ -355,8 +409,23 @@ export async function ensureCycles(hostelId: number, db: DbClient = prisma) {
   const residents = await db.resident.findMany({
     where: { hostelId, status: { in: [...BILLABLE_STATUSES] } },
   });
+  if (residents.length === 0) return { residents_checked: 0, cycles_created: 0 };
+  // Fast path: latest cycle per resident in ONE query. Only residents
+  // actually missing a cycle go through the per-resident catch-up.
+  const t = todayUtc();
+  const allCycles = await db.rentCycle.findMany({
+    where: { residentId: { in: residents.map((r) => r.id) } },
+    orderBy: [{ startDate: "desc" }, { id: "desc" }],
+    select: { residentId: true, dueDate: true },
+  });
+  const latestDue = new Map<number, Date>();
+  for (const c of allCycles) {
+    if (!latestDue.has(c.residentId)) latestDue.set(c.residentId, c.dueDate);
+  }
   let total = 0;
   for (const resident of residents) {
+    const due = latestDue.get(resident.id);
+    if (due !== undefined && due > t) continue; // up to date, no queries
     total += await ensureCyclesForResident(resident, undefined, db);
   }
   return { residents_checked: residents.length, cycles_created: total };
@@ -386,6 +455,47 @@ export async function accommodation(resident: Resident, db: DbClient = prisma) {
   };
 }
 
+/** Batch accommodation for many residents: 4 queries total, not 4 each. */
+export async function accommodationsMap(residents: Resident[], db: DbClient = prisma) {
+  const seatIds = residents.map((r) => r.seatId).filter((id): id is number => id !== null);
+  const seats = seatIds.length
+    ? await db.seat.findMany({ where: { id: { in: seatIds } } })
+    : [];
+  const seatById = new Map(seats.map((seat) => [seat.id, seat]));
+  const roomIds = [...new Set(seats.map((seat) => seat.roomId))];
+  const rooms = roomIds.length
+    ? await db.room.findMany({ where: { id: { in: roomIds } } })
+    : [];
+  const roomById = new Map(rooms.map((room) => [room.id, room]));
+  const buildingIds = [...new Set(rooms.map((room) => room.buildingId))];
+  const buildings = buildingIds.length
+    ? await db.building.findMany({ where: { id: { in: buildingIds } } })
+    : [];
+  const buildingById = new Map(buildings.map((b) => [b.id, b]));
+  const portionIds = rooms.map((room) => room.portionId).filter((id): id is number => id !== null);
+  const portions = portionIds.length
+    ? await db.portion.findMany({ where: { id: { in: [...new Set(portionIds)] } } })
+    : [];
+  const portionById = new Map(portions.map((portion) => [portion.id, portion]));
+  const map = new Map<number, ReturnType<typeof accommodationShape>>();
+  function accommodationShape(resident: Resident) {
+    const seat = resident.seatId ? seatById.get(resident.seatId) : undefined;
+    const room = seat ? roomById.get(seat.roomId) : undefined;
+    const building = room ? buildingById.get(room.buildingId) : undefined;
+    const portion = room?.portionId ? portionById.get(room.portionId) : undefined;
+    return {
+      building_name: building ? building.name : null,
+      building_id: building ? building.id : null,
+      portion_name: portion ? portion.name : null,
+      room_number: room ? room.roomNumber : null,
+      room_id: room ? room.id : null,
+      seat_label: seat ? seat.seatLabel : null,
+    };
+  }
+  for (const resident of residents) map.set(resident.id, accommodationShape(resident));
+  return map;
+}
+
 /** urllib.parse.quote equivalent (safe="/"). */
 export function quotePy(value: string): string {
   return encodeURIComponent(value).replace(/%2F/g, "/");
@@ -404,29 +514,28 @@ export function whatsappUrl(phone: string, message: string): string {
 export async function getRentSummary(hostelId: number, dateFrom: Date, dateTo: Date) {
   await ensureCycles(hostelId);
   const [, grace] = await getHostelSettings(hostelId);
-  const cycles = await prisma.rentCycle.findMany({
-    where: { hostelId, startDate: { gte: dateFrom, lte: dateTo } },
-  });
+  // One fetch for all cycles; period subset computed in memory.
+  // Overdue is not period-scoped: a cycle that started last month and
+  // passed due date + grace days must still show as overdue today.
+  const allCycles = await prisma.rentCycle.findMany({ where: { hostelId } });
+  const adjMap = await adjustmentsTotalsMap(allCycles.map((c) => c.id));
   let expected = 0;
   let collected = 0;
   let outstanding = 0;
   let overdue = 0;
   let overdueCycles = 0;
+  let periodCycles = 0;
   const residentIds = new Set<number>();
-  for (const c of cycles) {
-    const adj = await adjustmentsTotal(c.id);
-    const total = adjustedTotal(c, adj);
-    const remaining = remainingAmount(c, adj);
-    expected += total;
-    collected += c.paidAmount;
-    outstanding += remaining;
-    residentIds.add(c.residentId);
-  }
-  // Overdue is not period-scoped: a cycle that started last month and
-  // passed due date + grace days must still show as overdue today.
-  const allCycles = await prisma.rentCycle.findMany({ where: { hostelId } });
   for (const c of allCycles) {
-    const remaining = remainingAmount(c, await adjustmentsTotal(c.id));
+    const adj = adjMap.get(c.id) ?? 0;
+    const remaining = remainingAmount(c, adj);
+    if (c.startDate >= dateFrom && c.startDate <= dateTo) {
+      expected += adjustedTotal(c, adj);
+      collected += c.paidAmount;
+      outstanding += remaining;
+      periodCycles += 1;
+      residentIds.add(c.residentId);
+    }
     if (remaining > 0 && timingStatus(c, grace) === "overdue") {
       overdue += remaining;
       overdueCycles += 1;
@@ -438,7 +547,7 @@ export async function getRentSummary(hostelId: number, dateFrom: Date, dateTo: D
     collected,
     outstanding,
     overdue,
-    cycles_count: cycles.length,
+    cycles_count: periodCycles,
     residents_count: residentIds.size,
     overdue_cycles_count: overdueCycles,
   };
@@ -460,13 +569,23 @@ export async function getRentOverview(hostelId: number, dateFrom: Date, dateTo: 
     list.push(c);
     byResident.set(c.residentId, list);
   }
+  const residentRows = await prisma.resident.findMany({
+    where: { id: { in: [...byResident.keys()] } },
+    include: { user: { select: { fullName: true, phone: true } } },
+  });
+  const residentById = new Map(residentRows.map((r) => [r.id, r]));
+  const rentById = new Map(residentRows.map((r) => [r.id, r.monthlyRent]));
+  const serializedAll = await serializeCycles(cycles, rentById);
+  const serializedById = new Map(serializedAll.map((sc) => [sc.id, sc]));
+  const accommodationByResident = await accommodationsMap(residentRows);
   const rows = [];
   for (const [residentId, residentCycles] of byResident) {
-    const resident = await prisma.resident.findUnique({ where: { id: residentId } });
+    const resident = residentById.get(residentId);
     if (!resident) continue;
-    const user = await prisma.user.findUnique({ where: { id: resident.userId } });
-    const serialized: SerializedCycle[] = [];
-    for (const c of residentCycles) serialized.push(await serializeCycle(c));
+    const user = resident.user;
+    const serialized: SerializedCycle[] = residentCycles.map(
+      (c) => serializedById.get(c.id) as SerializedCycle,
+    );
     const openCycles = serialized.filter((s) => s.remaining > 0);
     const totalPayable = serialized.reduce((sum, s) => sum + s.adjusted_total, 0);
     const totalPaid = serialized.reduce((sum, s) => sum + s.paid_amount, 0);
@@ -501,7 +620,7 @@ export async function getRentOverview(hostelId: number, dateFrom: Date, dateTo: 
       worst_timing: worst,
       has_partial: hasPartial,
       whatsapp_url: totalOutstanding > 0 ? whatsappUrl(phone, message) : null,
-      ...(await accommodation(resident)),
+      ...accommodationByResident.get(resident.id),
     };
     rows.push(row);
   }
@@ -525,16 +644,30 @@ export async function getResidentLedger(hostelId: number, residentId: number) {
     where: { residentId: resident.id },
     orderBy: [{ startDate: "desc" }, { id: "desc" }],
   });
+  const serializedCycles = await serializeCycles(
+    cycles,
+    new Map([[resident.id, resident.monthlyRent]]),
+  );
+  const allPayments = cycles.length
+    ? await prisma.payment.findMany({
+        where: { rentCycleId: { in: cycles.map((c) => c.id) } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      })
+    : [];
+  const paymentsByCycle = new Map<number, typeof allPayments>();
+  for (const payment of allPayments) {
+    if (payment.rentCycleId === null) continue;
+    const list = paymentsByCycle.get(payment.rentCycleId) ?? [];
+    list.push(payment);
+    paymentsByCycle.set(payment.rentCycleId, list);
+  }
   const cycleRows = [];
   let totalExpected = 0;
   let totalPaid = 0;
   let totalOutstanding = 0;
-  for (const c of cycles) {
-    const s = await serializeCycle(c);
-    const payments = await prisma.payment.findMany({
-      where: { rentCycleId: c.id },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    });
+  for (const [index, c] of cycles.entries()) {
+    const s = serializedCycles[index];
+    const payments = paymentsByCycle.get(c.id) ?? [];
     const row = {
       ...s,
       adjustments: await cycleAdjustments(c.id),

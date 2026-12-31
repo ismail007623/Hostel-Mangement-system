@@ -6,6 +6,8 @@ import * as h2 from "./me";
 import * as h3 from "./refresh";
 import * as signupH from "./signup";
 import * as forgotH from "./forgot_password";
+import * as forgotWaH from "./forgot_password_whatsapp";
+import * as resetH from "./reset_password";
 export const authRoutes: RouteEntry[] = [
   { pattern: ["change-password"], handlers: h0 },
   { pattern: ["login"], handlers: h1 },
@@ -13,4 +15,6 @@ export const authRoutes: RouteEntry[] = [
   { pattern: ["refresh"], handlers: h3 },
   { pattern: ["signup"], handlers: signupH },
   { pattern: ["forgot-password"], handlers: forgotH },
+  { pattern: ["forgot-password", "whatsapp"], handlers: forgotWaH },
+  { pattern: ["reset-password"], handlers: resetH },
 ];

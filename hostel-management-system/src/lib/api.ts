@@ -204,7 +204,7 @@ export function formatDate(value: string | null | undefined): string {
 
 /** POST /auth/signup — new hostel owner, 14-day trial, auto-login. */
 export async function signup(input: {
-  full_name: string; phone: string; password: string; hostel_name: string;
+  full_name: string; phone: string; email: string; password: string; hostel_name: string;
 }): Promise<Session> {
   const data = await api<Record<string, unknown>>("/api/v1/auth/signup", {
     method: "POST", body: input,

@@ -9,10 +9,11 @@ import { useRouter } from "next/navigation";
 import { ApiError, signup } from "@/lib/api";
 import AuthShell, { AuthButton, AuthError, AuthFieldError, authInputCls, authInputErrorCls, authLabelCls } from "@/components/AuthShell";
 import { normalizePhone, PHONE_MESSAGE } from "@/lib/phone";
+import { normalizeEmail, EMAIL_MESSAGE } from "@/lib/email";
 
 export default function SignupPage() {
   const router = useRouter();
-  const [form, setForm] = useState({ full_name: "", phone: "", password: "", hostel_name: "" });
+  const [form, setForm] = useState({ full_name: "", phone: "", email: "", password: "", hostel_name: "" });
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -22,7 +23,7 @@ export default function SignupPage() {
   };
 
   function focusFirst(errors: Record<string, string>) {
-    const order = ["full_name", "hostel_name", "phone", "password"];
+    const order = ["full_name", "hostel_name", "phone", "email", "password"];
     const first = order.find((k) => errors[k]);
     if (first) document.getElementById(first)?.focus();
   }
@@ -35,6 +36,8 @@ export default function SignupPage() {
     if (form.hostel_name.trim().length < 2) errors.hostel_name = "Enter your hostel name";
     const phone = normalizePhone(form.phone);
     if (!phone) errors.phone = PHONE_MESSAGE;
+    const email = normalizeEmail(form.email);
+    if (!email) errors.email = EMAIL_MESSAGE;
     if (form.password.length < 8) errors.password = "Password must be at least 8 characters";
     else if (!/[A-Za-z]/.test(form.password) || !/\d/.test(form.password))
       errors.password = "Password must contain a letter and a number";
@@ -42,7 +45,7 @@ export default function SignupPage() {
     if (Object.keys(errors).length) { focusFirst(errors); return; }
     setBusy(true);
     try {
-      await signup({ ...form, phone: phone as string });
+      await signup({ ...form, phone: phone as string, email: email as string });
       router.push("/admin/dashboard");
     } catch (err) {
       if (err instanceof ApiError && err.fieldErrors.length) {
@@ -80,6 +83,13 @@ export default function SignupPage() {
           <input id="phone" className={fieldErrors.phone ? authInputErrorCls : authInputCls} aria-invalid={!!fieldErrors.phone} inputMode="tel" autoComplete="tel" placeholder="03001234567 or +923001234567"
             value={form.phone} onChange={set("phone")} />
           <AuthFieldError message={fieldErrors.phone} />
+        </div>
+        <div>
+          <label className={authLabelCls} htmlFor="email">Email</label>
+          <input id="email" type="email" className={fieldErrors.email ? authInputErrorCls : authInputCls} aria-invalid={!!fieldErrors.email} autoComplete="email" placeholder="you@example.com"
+            value={form.email} onChange={set("email")} />
+          <AuthFieldError message={fieldErrors.email} />
+          <p className="mt-1 text-[12.5px] text-[#93A69B]">Password bhool jayen to reset code isi email par aayega.</p>
         </div>
         <div>
           <label className={authLabelCls} htmlFor="password">Password</label>

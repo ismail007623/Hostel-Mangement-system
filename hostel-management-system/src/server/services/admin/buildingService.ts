@@ -3,10 +3,7 @@ import type { Building, Prisma, Room, Seat } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { ApiError } from "@/server/envelope";
 import { toISODate } from "@/server/dates";
-import {
-  activeExtrasTotal,
-  listExtras,
-} from "@/server/services/admin/extraChargeService";
+import { listExtras } from "@/server/services/admin/extraChargeService";
 import { getDashboard as getDashboardSnapshot } from "@/server/services/admin/dashboardService";
 
 // Admin building / portion / room / seat business logic.
@@ -175,49 +172,89 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
-async function roomCard(room: Room): Promise<Record<string, unknown>> {
-  const seats = await prisma.seat.findMany({
-    where: { roomId: room.id },
-    orderBy: { id: "asc" },
-  });
-  const vacant = seats.filter((seat) => seat.status === "vacant").length;
-  const occupied = seats.filter((seat) => seat.status === "occupied").length;
-  const blocked = seats.filter((seat) => seat.status === "blocked").length;
+/**
+ * Enriched cards for many rooms in 5 queries total (seats, residents
+ * with user, extras groupBy, buildings) instead of 3 + 2-per-resident
+ * queries per room.
+ */
+async function roomCards(rooms: Room[]): Promise<Array<Record<string, unknown>>> {
+  if (rooms.length === 0) return [];
+  const roomIds = rooms.map((room) => room.id);
+  const buildingIds = [...new Set(rooms.map((room) => room.buildingId))];
+  const [seats, buildings] = await Promise.all([
+    prisma.seat.findMany({
+      where: { roomId: { in: roomIds } },
+      orderBy: { id: "asc" },
+    }),
+    prisma.building.findMany({
+      where: { id: { in: buildingIds } },
+      select: { id: true, name: true },
+    }),
+  ]);
+  const buildingName = new Map(buildings.map((b) => [b.id, b.name]));
+  const seatsByRoom = new Map<number, typeof seats>();
+  for (const seat of seats) {
+    const list = seatsByRoom.get(seat.roomId) ?? [];
+    list.push(seat);
+    seatsByRoom.set(seat.roomId, list);
+  }
   const seatIds = seats.map((seat) => seat.id);
-  const residents: Array<Record<string, unknown>> = [];
-
-  if (seatIds.length > 0) {
-    const residentRows = await prisma.resident.findMany({
-      where: { seatId: { in: seatIds } },
-    });
-    for (const resident of residentRows) {
-      const user = await prisma.user.findUnique({ where: { id: resident.userId } });
-      const extrasTotal = await activeExtrasTotal(resident.id);
-      residents.push({
-        id: resident.id,
-        full_name: user ? user.fullName : "",
-        phone: user ? user.phone : "",
-        monthly_rent: resident.monthlyRent,
-        extras_total: extrasTotal,
-        monthly_total: resident.monthlyRent + extrasTotal,
-        seat_id: resident.seatId,
-      });
-    }
+  const residentRows = seatIds.length
+    ? await prisma.resident.findMany({
+        where: { seatId: { in: seatIds } },
+        include: { user: { select: { fullName: true, phone: true } } },
+      })
+    : [];
+  const extrasGroups = residentRows.length
+    ? await prisma.residentExtraCharge.groupBy({
+        by: ["residentId"],
+        where: { residentId: { in: residentRows.map((r) => r.id) }, isActive: true },
+        _sum: { monthlyAmount: true },
+      })
+    : [];
+  const extrasByResident = new Map(
+    extrasGroups.map((g) => [g.residentId, g._sum.monthlyAmount ?? 0]),
+  );
+  const residentsBySeat = new Map<number, typeof residentRows>();
+  for (const resident of residentRows) {
+    if (resident.seatId === null) continue;
+    const list = residentsBySeat.get(resident.seatId) ?? [];
+    list.push(resident);
+    residentsBySeat.set(resident.seatId, list);
   }
 
-  const building = await prisma.building.findUnique({
-    where: { id: room.buildingId },
+  return rooms.map((room) => {
+    const roomSeats = seatsByRoom.get(room.id) ?? [];
+    const residents: Array<Record<string, unknown>> = [];
+    for (const seat of roomSeats) {
+      for (const resident of residentsBySeat.get(seat.id) ?? []) {
+        const extrasTotal = extrasByResident.get(resident.id) ?? 0;
+        residents.push({
+          id: resident.id,
+          full_name: resident.user ? resident.user.fullName : "",
+          phone: resident.user ? resident.user.phone : "",
+          monthly_rent: resident.monthlyRent,
+          extras_total: extrasTotal,
+          monthly_total: resident.monthlyRent + extrasTotal,
+          seat_id: resident.seatId,
+        });
+      }
+    }
+    return {
+      ...toDictRoom(room),
+      building_name: buildingName.get(room.buildingId) ?? null,
+      total_seats: roomSeats.length,
+      vacant_seats: roomSeats.filter((seat) => seat.status === "vacant").length,
+      occupied_seats: roomSeats.filter((seat) => seat.status === "occupied").length,
+      blocked_seats: roomSeats.filter((seat) => seat.status === "blocked").length,
+      seat_statuses: roomSeats.map((seat) => seat.status),
+      residents,
+    };
   });
-  return {
-    ...toDictRoom(room),
-    building_name: building ? building.name : null,
-    total_seats: seats.length,
-    vacant_seats: vacant,
-    occupied_seats: occupied,
-    blocked_seats: blocked,
-    seat_statuses: seats.map((seat) => seat.status),
-    residents,
-  };
+}
+
+async function roomCard(room: Room): Promise<Record<string, unknown>> {
+  return (await roomCards([room]))[0];
 }
 
 async function getBuilding(
@@ -258,46 +295,57 @@ export async function listBuildings(
   pageSize = 20,
 ): Promise<Record<string, unknown>> {
   const [clampedPage, clampedPageSize] = pageParams(page, pageSize);
-  const total = await prisma.building.count({ where: { hostelId } });
-  const rows = await prisma.building.findMany({
-    where: { hostelId },
-    orderBy: { id: "asc" },
-    skip: (clampedPage - 1) * clampedPageSize,
-    take: clampedPageSize,
-  });
-
-  const out: Array<Record<string, unknown>> = [];
-  for (const building of rows) {
-    const item = toDictBuilding(building);
-    const rooms = await prisma.room.findMany({
-      where: { buildingId: building.id },
-      select: { id: true },
-    });
-    const roomIds = rooms.map((room) => room.id);
-    let totalSeats = 0;
-    let vacant = 0;
-    let occupied = 0;
-    let blocked = 0;
-    if (roomIds.length > 0) {
-      const seats = await prisma.seat.findMany({
-        where: { roomId: { in: roomIds } },
-        select: { status: true },
-      });
-      totalSeats = seats.length;
-      vacant = seats.filter((seat) => seat.status === "vacant").length;
-      occupied = seats.filter((seat) => seat.status === "occupied").length;
-      blocked = seats.filter((seat) => seat.status === "blocked").length;
-    }
-    Object.assign(item, {
-      room_count: roomIds.length,
-      total_seats: totalSeats,
-      vacant_seats: vacant,
-      occupied_seats: occupied,
-      blocked_seats: blocked,
-    });
-    out.push(item);
+  const [total, rows] = await Promise.all([
+    prisma.building.count({ where: { hostelId } }),
+    prisma.building.findMany({
+      where: { hostelId },
+      orderBy: { id: "asc" },
+      skip: (clampedPage - 1) * clampedPageSize,
+      take: clampedPageSize,
+    }),
+  ]);
+  const buildingIds = rows.map((b) => b.id);
+  const rooms = buildingIds.length
+    ? await prisma.room.findMany({
+        where: { buildingId: { in: buildingIds } },
+        select: { id: true, buildingId: true },
+      })
+    : [];
+  const roomBuilding = new Map(rooms.map((r) => [r.id, r.buildingId]));
+  const seatGroups = rooms.length
+    ? await prisma.seat.groupBy({
+        by: ["roomId", "status"],
+        where: { roomId: { in: rooms.map((r) => r.id) } },
+        _count: { _all: true },
+      })
+    : [];
+  const counts = new Map<number, { total: number; vacant: number; occupied: number; blocked: number }>();
+  for (const b of rows) counts.set(b.id, { total: 0, vacant: 0, occupied: 0, blocked: 0 });
+  const roomCountByBuilding = new Map<number, number>();
+  for (const room of rooms) {
+    roomCountByBuilding.set(room.buildingId, (roomCountByBuilding.get(room.buildingId) ?? 0) + 1);
   }
-
+  for (const group of seatGroups) {
+    const buildingId = roomBuilding.get(group.roomId);
+    if (buildingId === undefined) continue;
+    const entry = counts.get(buildingId);
+    if (!entry) continue;
+    entry.total += group._count._all;
+    if (group.status === "vacant") entry.vacant += group._count._all;
+    else if (group.status === "occupied") entry.occupied += group._count._all;
+    else if (group.status === "blocked") entry.blocked += group._count._all;
+  }
+  const out = rows.map((building) => {
+    const entry = counts.get(building.id) ?? { total: 0, vacant: 0, occupied: 0, blocked: 0 };
+    return {
+      ...toDictBuilding(building),
+      room_count: roomCountByBuilding.get(building.id) ?? 0,
+      total_seats: entry.total,
+      vacant_seats: entry.vacant,
+      occupied_seats: entry.occupied,
+      blocked_seats: entry.blocked,
+    };
+  });
   return paginated(out, total, clampedPage, clampedPageSize);
 }
 
@@ -570,15 +618,16 @@ export async function listRooms(
   if (!building) throw new ApiError(404, "Building not found");
 
   const [clampedPage, clampedPageSize] = pageParams(page, pageSize);
-  const total = await prisma.room.count({ where: { buildingId } });
-  const rows = await prisma.room.findMany({
-    where: { buildingId },
-    orderBy: { id: "asc" },
-    skip: (clampedPage - 1) * clampedPageSize,
-    take: clampedPageSize,
-  });
-  const items: Array<Record<string, unknown>> = [];
-  for (const room of rows) items.push(await roomCard(room));
+  const [total, rows] = await Promise.all([
+    prisma.room.count({ where: { buildingId } }),
+    prisma.room.findMany({
+      where: { buildingId },
+      orderBy: { id: "asc" },
+      skip: (clampedPage - 1) * clampedPageSize,
+      take: clampedPageSize,
+    }),
+  ]);
+  const items = await roomCards(rows);
   return paginated(items, total, clampedPage, clampedPageSize);
 }
 
@@ -598,17 +647,16 @@ export async function listAllRooms(
     return paginated([], 0, clampedPage, clampedPageSize);
   }
 
-  const total = await prisma.room.count({
-    where: { buildingId: { in: buildingIds } },
-  });
-  const rows = await prisma.room.findMany({
-    where: { buildingId: { in: buildingIds } },
-    orderBy: { id: "asc" },
-    skip: (clampedPage - 1) * clampedPageSize,
-    take: clampedPageSize,
-  });
-  const items: Array<Record<string, unknown>> = [];
-  for (const room of rows) items.push(await roomCard(room));
+  const [total, rows] = await Promise.all([
+    prisma.room.count({ where: { buildingId: { in: buildingIds } } }),
+    prisma.room.findMany({
+      where: { buildingId: { in: buildingIds } },
+      orderBy: { id: "asc" },
+      skip: (clampedPage - 1) * clampedPageSize,
+      take: clampedPageSize,
+    }),
+  ]);
+  const items = await roomCards(rows);
   return paginated(items, total, clampedPage, clampedPageSize);
 }
 
@@ -766,9 +814,11 @@ export async function getRoomDetail(
   card.seats = seats.map((seat) => seatDict(seat));
 
   const residents = card.residents as Array<Record<string, unknown>>;
-  for (const resident of residents) {
-    resident.extras = await listExtras(hostelId, resident.id as number);
-  }
+  await Promise.all(
+    residents.map(async (resident) => {
+      resident.extras = await listExtras(hostelId, resident.id as number);
+    }),
+  );
   return card;
 }
 
@@ -820,12 +870,15 @@ export async function listRoomResidents(
   const seatIds = seats.map((seat) => seat.id);
   const residents =
     seatIds.length > 0
-      ? await prisma.resident.findMany({ where: { seatId: { in: seatIds } } })
+      ? await prisma.resident.findMany({
+          where: { seatId: { in: seatIds } },
+          include: { user: { select: { fullName: true, phone: true } } },
+        })
       : [];
 
   const out: Array<Record<string, unknown>> = [];
   for (const resident of residents) {
-    const user = await prisma.user.findUnique({ where: { id: resident.userId } });
+    const user = resident.user;
     out.push({
       id: resident.id,
       full_name: user ? user.fullName : "",

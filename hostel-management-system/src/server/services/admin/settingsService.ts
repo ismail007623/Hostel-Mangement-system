@@ -13,6 +13,7 @@
 
 import type { Hostel, HostelPaymentAccount, User } from "@prisma/client";
 import { z } from "zod";
+import { emailSchema } from "@/lib/email";
 import { prisma } from "@/server/db";
 import { ApiError } from "@/server/envelope";
 import { verifyPassword } from "@/server/auth";
@@ -76,6 +77,7 @@ export interface PaymentAccountsUpdate {
 export interface AccountUpdate {
   full_name?: string | null;
   phone?: string | null;
+  email?: string | null;
   current_password?: string | null;
 }
 
@@ -245,7 +247,7 @@ export async function getSettings(hostelId: number, admin: User) {
     deduction_policy: hostel.deductionPolicy,
     final_month_policy: hostel.finalMonthPolicy,
     payment_accounts: PAYMENT_METHODS.map((m) => accountDict(accounts.get(m) ?? null, m)),
-    account: { full_name: admin.fullName, phone: admin.phone },
+    account: { full_name: admin.fullName, phone: admin.phone, email: admin.email },
   };
 }
 
@@ -460,7 +462,7 @@ export async function listActivePaymentMethods(hostelId: number) {
  */
 export async function updateAccount(user: User, payload: AccountUpdate) {
   const values = sentValues(payload as unknown as Record<string, unknown>);
-  const data: { phone?: string; fullName?: string } = {};
+  const data: { phone?: string; fullName?: string; email?: string | null } = {};
   if ("phone" in values && values.phone !== user.phone) {
     if (
       !payload.current_password ||
@@ -475,11 +477,23 @@ export async function updateAccount(user: User, payload: AccountUpdate) {
     data.phone = values.phone as string;
   }
   if ("full_name" in values) data.fullName = values.full_name as string;
+  if ("email" in values) {
+    const email = (values.email as string | null) || null;
+    if (email !== user.email) {
+      if (email) {
+        const clash = await prisma.user.findFirst({
+          where: { email, id: { not: user.id } },
+        });
+        if (clash) throw new ApiError(400, "This email is already used by another account");
+      }
+      data.email = email;
+    }
+  }
   const updated =
     Object.keys(data).length > 0
       ? await prisma.user.update({ where: { id: user.id }, data })
       : user;
-  return { full_name: updated.fullName, phone: updated.phone };
+  return { full_name: updated.fullName, phone: updated.phone, email: updated.email };
 }
 
 /** Newest settings changes, with the admin who made them. */
@@ -612,6 +626,8 @@ export const paymentAccountsSchema = z
 export const accountSchema = z.object({
   full_name: z.string().min(3).max(200).nullish(),
   phone: optPattern(PHONE_PATTERN),
+  email: z.union([emailSchema, z.literal(""), z.null()]).nullish()
+    .transform((v) => (v === undefined ? undefined : v ?? "")),
   current_password: z.string().nullish(),
 });
 

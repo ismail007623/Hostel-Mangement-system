@@ -79,7 +79,7 @@ interface Settings {
   deduction_policy: string | null;
   final_month_policy: string | null;
   payment_accounts: PaymentAccount[];
-  account: { full_name: string; phone: string };
+  account: { full_name: string; phone: string; email: string | null };
 }
 
 interface AuditEntry {
@@ -133,7 +133,7 @@ export default function AdminSettingsPage() {
   const [accounts, setAccounts] = useState<PaymentAccount[]>([]);
   const [confirmAccounts, setConfirmAccounts] = useState(false);
   const [policies, setPolicies] = useState({ rules_text: "", admission_requirements: "", payment_policy: "", notice_policy: "", security_terms: "", hostel_timings: "" });
-  const [accountForm, setAccountForm] = useState({ full_name: "", phone: "", current_password: "" });
+  const [accountForm, setAccountForm] = useState({ full_name: "", phone: "", email: "", current_password: "" });
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
   const [showPw, setShowPw] = useState({ current: false, next: false, confirm: false });
 
@@ -173,7 +173,7 @@ export default function AdminSettingsPage() {
       security_terms: str(s.security_terms),
       hostel_timings: str(s.hostel_timings),
     });
-    setAccountForm({ full_name: s.account.full_name, phone: s.account.phone, current_password: "" });
+    setAccountForm({ full_name: s.account.full_name, phone: s.account.phone, email: s.account.email ?? "", current_password: "" });
   }, []);
 
   useEffect(() => {
@@ -211,7 +211,7 @@ export default function AdminSettingsPage() {
       payment_policy: str(settings.payment_policy), notice_policy: str(settings.notice_policy),
       security_terms: str(settings.security_terms), hostel_timings: str(settings.hostel_timings),
     }),
-    account: !!settings && (accountForm.full_name !== settings.account.full_name || accountForm.phone !== settings.account.phone),
+    account: !!settings && (accountForm.full_name !== settings.account.full_name || accountForm.phone !== settings.account.phone || accountForm.email.trim().toLowerCase() !== (settings.account.email ?? "")),
   };
   const anyDirty = Object.values(dirty).some(Boolean);
 
@@ -330,9 +330,15 @@ export default function AdminSettingsPage() {
   function submitAccount(e: FormEvent) {
     e.preventDefault();
     if (!settings) return;
+    const email = accountForm.email.trim().toLowerCase();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      setError("Enter a valid email address, e.g. you@example.com");
+      return;
+    }
     void saveSection("/account", {
       full_name: accountForm.full_name.trim(),
       phone: accountForm.phone.trim(),
+      email: accountForm.email.trim().toLowerCase() || null,
       current_password: accountForm.phone.trim() !== settings.account.phone ? accountForm.current_password : undefined,
     }, "Account updated.");
   }
@@ -627,6 +633,7 @@ export default function AdminSettingsPage() {
                   <div className="mt-4 grid gap-4 sm:grid-cols-2">
                     <Input label="Your name" value={accountForm.full_name} onChange={(e) => setAccountForm({ ...accountForm, full_name: e.target.value })} required />
                     <Input label="Phone number (login)" value={accountForm.phone} onChange={(e) => setAccountForm({ ...accountForm, phone: e.target.value })} required />
+                    <Input label="Email (password reset code yahan aayega)" type="email" value={accountForm.email} onChange={(e) => setAccountForm({ ...accountForm, email: e.target.value })} placeholder="you@example.com" />
                     {accountForm.phone.trim() !== settings.account.phone ? (
                       <Field label="Current password (to change the phone)">
                         <div className="relative">

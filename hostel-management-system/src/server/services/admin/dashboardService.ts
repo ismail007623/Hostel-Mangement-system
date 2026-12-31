@@ -162,54 +162,54 @@ export async function getDashboard(hostelId: number): Promise<DashboardResponse>
   const current = today();
   const [monthStart, monthEnd] = monthBounds(current);
 
-  const totalResidents = await prisma.resident.count({
-    where: { hostelId, status: "active" },
-  });
-  const totalBuildings = await prisma.building.count({ where: { hostelId } });
+  // All independent counts in parallel; seats via one groupBy through
+  // the room->building relation instead of building/room/seat id chains.
+  const [
+    totalResidents,
+    totalBuildings,
+    totalRooms,
+    seatGroups,
+    newResidentsThisMonth,
+    departedResidentsThisMonth,
+    pendingApplicationsCount,
+    pendingPaymentsCount,
+    pendingEditRequestsCount,
+  ] = await Promise.all([
+    prisma.resident.count({ where: { hostelId, status: "active" } }),
+    prisma.building.count({ where: { hostelId } }),
+    prisma.room.count({ where: { building: { hostelId } } }),
+    prisma.seat.groupBy({
+      by: ["status"],
+      where: { room: { building: { hostelId } } },
+      _count: { _all: true },
+    }),
+    prisma.resident.count({
+      where: { hostelId, startDate: { gte: monthStart, lte: monthEnd } },
+    }),
+    prisma.resident.count({
+      where: {
+        hostelId,
+        status: "checked_out",
+        checkoutDate: { gte: monthStart, lte: monthEnd },
+      },
+    }),
+    // Invite placeholders (cnicNumber "") are not real applications;
+    // listApplications excludes them, so the count must too.
+    prisma.application.count({
+      where: { hostelId, status: "pending", cnicNumber: { not: "" } },
+    }),
+    prisma.payment.count({ where: { hostelId, status: "pending" } }),
+    prisma.profileEditRequest.count({ where: { hostelId, status: "pending" } }),
+  ]);
 
-  const buildings = await prisma.building.findMany({
-    where: { hostelId },
-    select: { id: true },
-  });
-  const buildingIds = buildings.map((building) => building.id);
-
-  let totalRooms = 0;
-  let roomIds: number[] = [];
-  if (buildingIds.length > 0) {
-    totalRooms = await prisma.room.count({
-      where: { buildingId: { in: buildingIds } },
-    });
-    const rooms = await prisma.room.findMany({
-      where: { buildingId: { in: buildingIds } },
-      select: { id: true },
-    });
-    roomIds = rooms.map((room) => room.id);
-  }
-
-  const seats =
-    roomIds.length > 0
-      ? await prisma.seat.findMany({ where: { roomId: { in: roomIds } } })
-      : [];
-  const totalSeats = seats.length;
-  const vacant = seats.filter((seat) => seat.status === "vacant").length;
-  const occupied = seats.filter((seat) => seat.status === "occupied").length;
+  const seatCount = (status: string) =>
+    seatGroups.find((g) => g.status === status)?._count._all ?? 0;
+  const totalSeats = seatGroups.reduce((sum, g) => sum + g._count._all, 0);
+  const vacant = seatCount("vacant");
+  const occupied = seatCount("occupied");
   const occupancyRate = totalSeats
     ? pythonRound((occupied / totalSeats) * 100)
     : null;
-
-  const newResidentsThisMonth = await prisma.resident.count({
-    where: {
-      hostelId,
-      startDate: { gte: monthStart, lte: monthEnd },
-    },
-  });
-  const departedResidentsThisMonth = await prisma.resident.count({
-    where: {
-      hostelId,
-      status: "checked_out",
-      checkoutDate: { gte: monthStart, lte: monthEnd },
-    },
-  });
 
   // Order matches Python: rent counts first, then the rent summary
   // (whose cycle catch-up can create cycles for the summary).
@@ -220,18 +220,6 @@ export async function getDashboard(hostelId: number): Promise<DashboardResponse>
   const outstanding = intValue(rentSummary.outstanding);
   const overdue = intValue(rentSummary.overdue);
   const pending = Math.max(0, outstanding - overdue);
-
-  // Invite placeholders (cnicNumber "") are not real applications;
-  // listApplications excludes them, so the count must too.
-  const pendingApplicationsCount = await prisma.application.count({
-    where: { hostelId, status: "pending", cnicNumber: { not: "" } },
-  });
-  const pendingPaymentsCount = await prisma.payment.count({
-    where: { hostelId, status: "pending" },
-  });
-  const pendingEditRequestsCount = await prisma.profileEditRequest.count({
-    where: { hostelId, status: "pending" },
-  });
 
   return {
     total_residents: totalResidents,
@@ -271,27 +259,37 @@ export async function getMonthlySeries(
   const window = monthKeys(clampedMonths, today());
   const seriesStart = window[0].start;
 
-  const joinRows = await prisma.resident.findMany({
-    where: { hostelId, startDate: { gte: seriesStart } },
-    select: { startDate: true },
-  });
+  const [joinRows, departureRows, payments] = await Promise.all([
+    prisma.resident.findMany({
+      where: { hostelId, startDate: { gte: seriesStart } },
+      select: { startDate: true },
+    }),
+    prisma.resident.findMany({
+      where: {
+        hostelId,
+        status: "checked_out",
+        checkoutDate: { not: null, gte: seriesStart },
+      },
+      select: { checkoutDate: true },
+    }),
+    // Only payments that can fall in the window (paidOn = paymentDate,
+    // falling back to createdAt date) and only needed fields.
+    prisma.payment.findMany({
+      where: {
+        hostelId,
+        status: "approved",
+        OR: [
+          { paymentDate: { gte: seriesStart } },
+          { paymentDate: null, createdAt: { gte: seriesStart } },
+        ],
+      },
+      select: { amount: true, paymentDate: true, createdAt: true },
+    }),
+  ]);
   const joins = joinRows.map((row) => row.startDate);
-
-  const departureRows = await prisma.resident.findMany({
-    where: {
-      hostelId,
-      status: "checked_out",
-      checkoutDate: { not: null, gte: seriesStart },
-    },
-    select: { checkoutDate: true },
-  });
   const departures = departureRows
     .map((row) => row.checkoutDate)
     .filter((date): date is Date => date !== null);
-
-  const payments = await prisma.payment.findMany({
-    where: { hostelId, status: "approved" },
-  });
 
   const points: MonthlySeriesPoint[] = window.map(({ key, label, start, end }) => {
     const newCount = joins.filter((date) => date >= start && date <= end).length;
@@ -327,28 +325,46 @@ export async function getRecentActivity(
   const clampedLimit = Math.max(1, Math.min(50, limit));
   const fetchN = Math.max(clampedLimit, 20);
 
-  const joinRows = await prisma.resident.findMany({
-    where: { hostelId },
-    include: { user: true },
-    orderBy: [{ startDate: "desc" }, { id: "desc" }],
-    take: fetchN,
-  });
-  const departRows = await prisma.resident.findMany({
-    where: {
-      hostelId,
-      status: "checked_out",
-      checkoutDate: { not: null },
-    },
-    include: { user: true },
-    orderBy: [{ checkoutDate: "desc" }, { id: "desc" }],
-    take: fetchN,
-  });
-  const paymentRows = await prisma.payment.findMany({
-    where: { hostelId, status: "approved" },
-    include: { resident: { include: { user: true } } },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: fetchN,
-  });
+  const [joinRows, departRows, paymentRows] = await Promise.all([
+    prisma.resident.findMany({
+      where: { hostelId },
+      select: {
+        id: true,
+        startDate: true,
+        checkoutDate: true,
+        user: { select: { fullName: true } },
+      },
+      orderBy: [{ startDate: "desc" }, { id: "desc" }],
+      take: fetchN,
+    }),
+    prisma.resident.findMany({
+      where: {
+        hostelId,
+        status: "checked_out",
+        checkoutDate: { not: null },
+      },
+      select: {
+        id: true,
+        startDate: true,
+        checkoutDate: true,
+        user: { select: { fullName: true } },
+      },
+      orderBy: [{ checkoutDate: "desc" }, { id: "desc" }],
+      take: fetchN,
+    }),
+    prisma.payment.findMany({
+      where: { hostelId, status: "approved" },
+      select: {
+        id: true,
+        amount: true,
+        paymentDate: true,
+        createdAt: true,
+        resident: { select: { user: { select: { fullName: true } } } },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: fetchN,
+    }),
+  ]);
 
   const items: ActivityItem[] = [];
 

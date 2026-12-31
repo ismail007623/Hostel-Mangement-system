@@ -814,43 +814,40 @@ export type ReceiptData = Awaited<ReturnType<typeof getReceiptData>>;
 /** Return paid-this-month, due and overdue counts for the dashboard. */
 export async function getRentCounts(hostelId: number) {
   const t = todayUtc();
-  const [, grace] = await rentService.getHostelSettings(hostelId);
-  const cycles = await prisma.rentCycle.findMany({ where: { hostelId } });
+  const monthStart = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1));
+  const [[, grace], cycles, paidAgg] = await Promise.all([
+    rentService.getHostelSettings(hostelId),
+    prisma.rentCycle.findMany({
+      where: { hostelId },
+      select: { id: true, totalAmount: true, paidAmount: true, dueDate: true },
+    }),
+    // paidOn = paymentDate ?? createdAt date; filter + aggregate in DB.
+    prisma.payment.aggregate({
+      where: {
+        hostelId,
+        status: "approved",
+        OR: [
+          { paymentDate: { gte: monthStart } },
+          { paymentDate: null, createdAt: { gte: monthStart } },
+        ],
+      },
+      _count: { _all: true },
+      _sum: { amount: true },
+    }),
+  ]);
+  const adjMap = await rentService.adjustmentsTotalsMap(cycles.map((c) => c.id));
   let dueCount = 0;
   let overdueCount = 0;
   for (const cycle of cycles) {
-    const adjTotal = await rentService.adjustmentsTotal(cycle.id);
+    const adjTotal = adjMap.get(cycle.id) ?? 0;
     const status = rentService.effectiveStatus(cycle, grace, t, adjTotal);
     if (cycle.paidAmount >= rentService.adjustedTotal(cycle, adjTotal)) continue;
     if (status === "overdue") overdueCount += 1;
     else dueCount += 1;
   }
-  const monthStart = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1));
-  const approved = await prisma.payment.findMany({
-    where: { hostelId, status: "approved" },
-  });
-  let paidThisMonth = 0;
-  let paidAmountThisMonth = 0;
-  for (const payment of approved) {
-    const paidOn =
-      payment.paymentDate ??
-      (payment.createdAt
-        ? new Date(
-            Date.UTC(
-              payment.createdAt.getUTCFullYear(),
-              payment.createdAt.getUTCMonth(),
-              payment.createdAt.getUTCDate(),
-            ),
-          )
-        : null);
-    if (paidOn && paidOn >= monthStart) {
-      paidThisMonth += 1;
-      paidAmountThisMonth += payment.amount;
-    }
-  }
   return {
-    paid_this_month: paidThisMonth,
-    paid_amount_this_month: paidAmountThisMonth,
+    paid_this_month: paidAgg._count._all,
+    paid_amount_this_month: paidAgg._sum.amount ?? 0,
     due_count: dueCount,
     overdue_count: overdueCount,
   };

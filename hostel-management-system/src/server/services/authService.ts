@@ -3,6 +3,9 @@ import type { User } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { ApiError } from "@/server/envelope";
 import { phoneSchema } from "@/lib/phone";
+import { emailSchema } from "@/lib/email";
+import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { sendOtpEmail } from "@/server/email";
 import {
   createAccessToken,
   createRefreshToken,
@@ -147,6 +150,7 @@ export const signupRequestSchema = z.object({
   full_name: z.string().trim().min(2, "Enter your name").max(200),
   phone: phoneSchema,
   password: z.string().min(8, "Password must be at least 8 characters").max(128),
+  email: emailSchema,
   hostel_name: z.string().trim().min(2, "Enter your hostel name").max(200),
 });
 
@@ -161,7 +165,15 @@ export async function signupOwner(
   validateNewPassword(input.password);
   const existing = await prisma.user.findUnique({ where: { phone: input.phone } });
   if (existing) {
-    throw new ApiError(400, "This phone number already has an account, please login");
+    throw new ApiError(400, "This phone number already has an account, please login", {
+      errors: [{ field: "phone", message: "This phone number already has an account, please login" }],
+    });
+  }
+  const emailTaken = await prisma.user.findUnique({ where: { email: input.email } });
+  if (emailTaken) {
+    throw new ApiError(400, "This email already has an account, please login", {
+      errors: [{ field: "email", message: "This email already has an account, please login" }],
+    });
   }
   const passwordHash = await hashPassword(input.password);
 
@@ -192,7 +204,7 @@ export async function signupOwner(
     return tx.user.create({
       data: {
         hostelId: hostel.id, role: "admin", fullName: input.full_name,
-        phone: input.phone, passwordHash,
+        phone: input.phone, email: input.email, passwordHash,
       },
     });
   });
@@ -201,12 +213,103 @@ export async function signupOwner(
 }
 
 export const forgotPasswordSchema = z.object({
+  email: emailSchema,
+});
+
+export const forgotWhatsappSchema = z.object({
   phone: phoneSchema,
 });
 
+export const resetPasswordSchema = z.object({
+  email: emailSchema,
+  code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code from your email"),
+  new_password: z.string().min(8, "Password must be at least 8 characters"),
+});
+
+const OTP_TTL_MS = 10 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+const OTP_MAX_ATTEMPTS = 3;
+
+function hashOtp(userId: number, code: string): string {
+  const pepper = process.env.JWT_SECRET_KEY ?? "dev-otp-pepper";
+  return createHash("sha256").update(`${userId}:${code}:${pepper}`).digest("hex");
+}
+
 /**
- * No email/SMS OTP in the POC: record the request and tell the user
- * to WhatsApp support. Never reveals whether the phone exists.
+ * Email OTP password reset. Always succeeds silently from the
+ * caller's view: whether the email exists is never revealed, and
+ * a code is only created/sent for a real active account. A 60s
+ * per-account cooldown stops resend spam; asking again invalidates
+ * the previous code.
+ */
+export async function requestEmailOtp(email: string): Promise<void> {
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user || !user.isActive) return;
+  const latest = await prisma.otpCode.findFirst({
+    where: { userId: user.id, purpose: "password_reset", consumedAt: null },
+    orderBy: { createdAt: "desc" },
+  });
+  if (latest && Date.now() - latest.createdAt.getTime() < OTP_RESEND_COOLDOWN_MS) return;
+  const code = String(randomInt(0, 1000000)).padStart(6, "0");
+  await prisma.$transaction([
+    prisma.otpCode.updateMany({
+      where: { userId: user.id, purpose: "password_reset", consumedAt: null },
+      data: { consumedAt: new Date() },
+    }),
+    prisma.otpCode.create({
+      data: {
+        userId: user.id, email, codeHash: hashOtp(user.id, code),
+        purpose: "password_reset", expiresAt: new Date(Date.now() + OTP_TTL_MS),
+      },
+    }),
+  ]);
+  await sendOtpEmail(email, code);
+}
+
+/**
+ * Verify the code and set the new password. One generic error for
+ * unknown email / wrong / expired / locked code. Max 3 attempts;
+ * success consumes the code and revokes refresh sessions.
+ */
+export async function resetPasswordWithOtp(
+  email: string, code: string, newPassword: string,
+): Promise<void> {
+  validateNewPassword(newPassword);
+  const invalid = new ApiError(400, "Code is invalid or expired. Please request a new code.");
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user || !user.isActive) throw invalid;
+  const otp = await prisma.otpCode.findFirst({
+    where: {
+      userId: user.id, purpose: "password_reset",
+      consumedAt: null, expiresAt: { gt: new Date() },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  if (!otp || otp.attempts >= OTP_MAX_ATTEMPTS) throw invalid;
+  const expected = Buffer.from(otp.codeHash);
+  const actual = Buffer.from(hashOtp(user.id, code));
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+    await prisma.otpCode.update({
+      where: { id: otp.id },
+      data: {
+        attempts: { increment: 1 },
+        ...(otp.attempts + 1 >= OTP_MAX_ATTEMPTS ? { consumedAt: new Date() } : {}),
+      },
+    });
+    throw invalid;
+  }
+  await prisma.$transaction([
+    prisma.otpCode.update({ where: { id: otp.id }, data: { consumedAt: new Date() } }),
+    prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash: await hashPassword(newPassword), refreshTokenHash: null },
+    }),
+  ]);
+}
+
+/**
+ * Fallback for accounts without email: record the request and tell
+ * the user to WhatsApp support. Never reveals whether phone exists.
  */
 export async function requestPasswordReset(phone: string): Promise<void> {
   await prisma.passwordResetRequest.create({ data: { phone } });

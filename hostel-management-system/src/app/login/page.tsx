@@ -57,29 +57,6 @@ export default function LoginPage() {
     } finally { setBusy(false); }
   }
 
-  async function forgot() {
-    setError(""); setNotice("");
-    const normalized = normalizePhone(phone);
-    if (!normalized) {
-      setFieldErrors({ phone: PHONE_MESSAGE });
-      document.getElementById("phone")?.focus();
-      return;
-    }
-    setBusy(true);
-    try {
-      const data = await api<{ whatsapp: string | null }>("/api/v1/auth/forgot-password", {
-        method: "POST", body: { phone: normalized },
-      });
-      setNotice(
-        data.whatsapp
-          ? `Request received. WhatsApp support at ${data.whatsapp} from this number to reset your password.`
-          : "Request received. Please WhatsApp support from this number to reset your password.",
-      );
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
-    } finally { setBusy(false); }
-  }
-
   return (
     <AuthShell
       title="Welcome back"
@@ -102,10 +79,10 @@ export default function LoginPage() {
           <AuthFieldError message={fieldErrors.password} />
         </div>
         <AuthButton busy={busy}>Login</AuthButton>
-        <button type="button" onClick={forgot} disabled={busy}
-          className="text-[14px] font-medium text-[#526560] hover:text-[#087F5B]">
+        <Link href="/forgot-password"
+          className="text-center text-[14px] font-medium text-[#526560] hover:text-[#087F5B]">
           Forgot password?
-        </button>
+        </Link>
       </form>
     </AuthShell>
   );
