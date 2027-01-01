@@ -555,10 +555,10 @@ export const generalSettingsSchema = z
       }
     }
     for (const item of value.image_urls ?? []) {
-      if (!URL_PATTERN.test(item)) {
+      if (!URL_PATTERN.test(item) && !/^\/uploads\/hostel-photos\/[\w.-]+$/.test(item)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: "Each photo link must start with http:// or https://",
+          message: "Each photo must be an uploaded photo or a link starting with http:// or https://",
         });
       }
     }

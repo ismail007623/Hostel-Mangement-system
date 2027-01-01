@@ -213,6 +213,8 @@ export default function AdminApplicationsPage() {
   function closeInvite() {
     setInviteOpen(false);
     setInviteLink("");
+    setInviteCreated("");
+    setInviteExpires("");
     setInvitePhone("");
     setInvitePhoneError("");
     setInviteError("");
@@ -264,6 +266,7 @@ export default function AdminApplicationsPage() {
         { method: "POST", auth: true },
       );
       setInviteLink(data.invite_link);
+      setInviteCreated(new Date().toISOString());
       setInviteExpires(data.expires_at ?? "");
       toast.success(t.saved);
       loadInvites();

@@ -173,7 +173,7 @@ export function AddResidentWizard({
         if (extraOn[p] && !(Number(extraAmount[p]) > 0)) e[`extra_${p}`] = "Enter an amount above Rs 0.";
       }
       if (customExtra.trim() && !(Number(customAmount) > 0)) e.custom_amount = "Enter an amount above Rs 0.";
-      if (!customExtra.trim() && Number(customAmount) > 0) e.custom_name = "Name the custom charge.";
+      if (!customExtra.trim() && Number(customAmount) > 0) e.custom_name = "Name the extra charge, e.g. Heater.";
     }
     return e;
   }
@@ -507,13 +507,18 @@ export function AddResidentWizard({
                         ) : null}
                       </div>
                     ))}
-                    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line px-3 py-2.5">
+                    <div className="rounded-lg border border-line px-3 py-2.5">
+                      <p className="text-sm font-semibold text-ink">
+                        Extra charge <span className="font-normal text-muted">(optional)</span>
+                      </p>
+                      <p className="mb-2 text-xs text-muted">Any other monthly charge, e.g. Heater or Parking. Leave blank if none.</p>
+                      <div className="flex flex-wrap items-center gap-3">
                       <input
                         className={`${inputCls} w-full min-w-0 sm:w-36 rounded-btn`}
                         value={customExtra}
                         onChange={(e) => { setCustomExtra(e.target.value); clearError("custom_name"); }}
-                        placeholder="Custom charge name"
-                        aria-label="Custom charge name"
+                        placeholder="Charge name, e.g. Heater"
+                        aria-label="Extra charge name (optional)"
                       />
                       <input
                         className={`${inputCls} w-full min-w-0 sm:w-36 rounded-btn`}
@@ -522,13 +527,14 @@ export function AddResidentWizard({
                         value={customAmount}
                         onChange={(e) => { setCustomAmount(e.target.value); clearError("custom_amount"); }}
                         placeholder="Rs/month"
-                        aria-label="Custom charge amount per month"
+                        aria-label="Extra charge amount per month"
                       />
                       {errors.custom_name || errors.custom_amount ? (
                         <span className="text-xs font-medium text-danger">
                           {errors.custom_name ?? errors.custom_amount}
                         </span>
                       ) : null}
+                      </div>
                     </div>
                   </div>
                 </div>

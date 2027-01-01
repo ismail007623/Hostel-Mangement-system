@@ -49,6 +49,7 @@ import * as h45 from "./rooms";
 import * as h46 from "./settings_account";
 import * as h47 from "./settings_audit";
 import * as h48 from "./settings_general";
+import * as settingsPhotoH from "./settings_photo";
 import * as h49 from "./settings_payment_accounts";
 import * as h50 from "./settings_policies";
 import * as h51 from "./settings_rent";
@@ -107,6 +108,7 @@ export const adminRoutes: RouteEntry[] = [
   { pattern: ["settings", "account"], handlers: h46 },
   { pattern: ["settings", "audit"], handlers: h47 },
   { pattern: ["settings", "general"], handlers: h48 },
+  { pattern: ["settings", "photo"], handlers: settingsPhotoH },
   { pattern: ["settings", "payment-accounts"], handlers: h49 },
   { pattern: ["settings", "policies"], handlers: h50 },
   { pattern: ["settings", "rent"], handlers: h51 },

@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, MessageCircle, Pencil, Trash2 } from "lucide-react";
+import { Eye, LogOut, MessageCircle, Pencil } from "lucide-react";
 import { waLink } from "@/lib/api";
 import { IconButton } from "@/components/ui";
 
@@ -47,13 +47,16 @@ export function ResidentActions({
           window.open(waLink(phone), "_blank", "noopener");
         }}
       />
-      <IconButton
-        label={canMutate ? `Check out ${name}` : "Already checked out"}
-        icon={Trash2}
-        disabled={!canMutate}
-        className="h-11 w-11 border-transparent bg-red-100 text-danger hover:bg-red-200 disabled:opacity-40 lg:h-8 lg:w-8"
-        onClick={onDelete}
-      />
+      <span className="inline-flex items-center gap-1">
+        <IconButton
+          label={canMutate ? `Check out ${name} (record stays)` : "Already checked out"}
+          icon={LogOut}
+          disabled={!canMutate}
+          className="h-11 w-11 border-transparent bg-amber-100 text-amber-800 hover:bg-amber-200 disabled:opacity-40 lg:h-8 lg:w-8"
+          onClick={onDelete}
+        />
+        <span className="hidden text-xs font-semibold text-amber-800 xl:inline">Check out</span>
+      </span>
     </div>
   );
 }

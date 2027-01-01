@@ -9,6 +9,7 @@ import { useSearchParams } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { isValidPhone, PHONE_MESSAGE } from "@/lib/phone";
+import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { Card, ErrorBox, Field, PrimaryButton, inputCls } from "./ui";
 
 const CNIC_RE = /^\d{5}-\d{7}-\d$/;
@@ -97,8 +98,12 @@ export default function ApplyForm() {
 
   if (done) {
     return (
-      <Card className="border-green-200 bg-green-50">
-        <p className="font-bold text-green-800">{t.submitted}</p>
+      <Card className="border-green-200 bg-green-50 p-6 text-center sm:p-8">
+        <CheckCircle2 className="mx-auto h-10 w-10 text-success" aria-hidden />
+        <p className="mt-3 text-lg font-bold text-green-800">{t.submitted}</p>
+        <p className="mt-1 text-sm text-green-800/80">
+          The hostel admin will review your application and contact you on your phone number.
+        </p>
       </Card>
     );
   }
@@ -107,8 +112,14 @@ export default function ApplyForm() {
     `${inputCls} ${errors[key] ? "border-danger focus:border-danger" : ""}`;
 
   return (
-    <Card>
-      <form ref={formRef} onSubmit={submit} noValidate autoComplete="off" className="grid gap-4 sm:grid-cols-2">
+    <Card className="p-5 shadow-[0_20px_50px_-24px_rgba(11,46,36,0.3)] sm:p-7">
+      <div className="mb-5 border-b border-line pb-4">
+        <h2 className="text-lg font-bold tracking-tight text-ink">Your details</h2>
+        <p className="mt-0.5 text-sm text-muted">
+          Fill this in once — the admin reviews it and assigns your room.
+        </p>
+      </div>
+      <form ref={formRef} onSubmit={submit} noValidate autoComplete="off" className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
         <Field label={t.fullName} error={errors.full_name}>
           <input className={fieldCls("full_name")} name="full_name" autoComplete="name" value={form.full_name} onChange={(e) => set("full_name", e.target.value)} />
         </Field>
@@ -144,8 +155,12 @@ export default function ApplyForm() {
         </Field>
         <div className="sm:col-span-2">
           {error ? <ErrorBox message={error} /> : null}
-          <div className="mt-3">
+          <div className="mt-2 border-t border-line pt-4">
             <PrimaryButton disabled={busy}>{busy ? t.loading : t.submit}</PrimaryButton>
+            <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-muted">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-brand" aria-hidden />
+              Your details go only to this hostel&apos;s admin. No account or password needed.
+            </p>
           </div>
         </div>
       </form>

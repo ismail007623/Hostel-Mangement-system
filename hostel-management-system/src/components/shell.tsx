@@ -82,9 +82,13 @@ function SidebarContent({
     <div className="flex h-full flex-col">
       <div className={`shrink-0 pt-5 ${collapsed ? "px-2" : "px-4"}`}>
         <div className={`flex items-center ${collapsed ? "justify-center" : "gap-2.5"}`}>
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand text-lg font-semibold text-white">
-            {(hostelName.trim()[0] ?? "H").toUpperCase()}
-          </span>
+          {/* Same Hostel Munshi logo as landing/auth; hostel name beside it. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/icons/hostel-munshi-logo.png"
+            alt="Hostel Munshi"
+            className={`shrink-0 object-contain object-left ${collapsed ? "h-9 w-9" : "h-10 w-auto max-w-[150px]"}`}
+          />
           {!collapsed ? (
             <span className="min-w-0 flex-1 leading-tight">
               <span className="block truncate text-[15px] font-semibold text-ink">{hostelName}</span>
@@ -333,9 +337,12 @@ export function ShellLayout({
           ) : null}
           {isAdmin ? (
             <>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand text-sm font-semibold text-white md:hidden">
-                {(hostelName.trim()[0] ?? "H").toUpperCase()}
-              </span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/icons/hostel-munshi-logo.png"
+                alt="Hostel Munshi"
+                className="h-8 w-auto max-w-[110px] shrink-0 object-contain object-left md:hidden"
+              />
               <span className="min-w-0 flex-1 md:text-base">
                 <span className="block truncate text-[15px] font-bold leading-tight text-ink md:hidden">{title}</span>
                 {subtitle ? (

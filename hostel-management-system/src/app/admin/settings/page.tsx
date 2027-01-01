@@ -15,11 +15,14 @@ import {
   Check,
   Eye,
   EyeOff,
+  ImagePlus,
   Languages,
+  Plus,
   ReceiptText,
   ScrollText,
   ShieldCheck,
   UserRound,
+  X,
 } from "lucide-react";
 import { api, ApiError, formatDate, logout } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -136,6 +139,9 @@ export default function AdminSettingsPage() {
   const [accountForm, setAccountForm] = useState({ full_name: "", phone: "", email: "", current_password: "" });
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
   const [showPw, setShowPw] = useState({ current: false, next: false, confirm: false });
+  const [newFacility, setNewFacility] = useState("");
+  const [photoUrl, setPhotoUrl] = useState("");
+  const [photoBusy, setPhotoBusy] = useState(false);
 
   const loadForms = useCallback((s: Settings) => {
     setGeneral({
@@ -254,6 +260,41 @@ export default function AdminSettingsPage() {
       setError(err instanceof ApiError ? err.message : t.tryAgain);
     } finally {
       setBusy(false);
+    }
+  }
+
+  const facilityList = parseLines(general.facilities);
+  const photoList = parseLines(general.image_urls);
+
+  function addFacility() {
+    const name = newFacility.trim();
+    if (!name || facilityList.some((f) => f.toLowerCase() === name.toLowerCase())) return;
+    setGeneral({ ...general, facilities: lines([...facilityList, name]) });
+    setNewFacility("");
+  }
+
+  async function uploadPhoto(file: File | undefined) {
+    if (!file) return;
+    if (file.size > 1024 * 1024) {
+      setError("Photo is larger than 1MB. Please choose a smaller photo.");
+      return;
+    }
+    setError("");
+    setPhotoBusy(true);
+    try {
+      const form = new FormData();
+      form.append("photo", file);
+      const data = await api<{ url: string }>("/api/v1/admin/settings/photo", {
+        method: "POST",
+        auth: true,
+        formData: form,
+      });
+      setGeneral((g) => ({ ...g, image_urls: lines([...parseLines(g.image_urls), data.url]) }));
+      success("Photo uploaded. Save changes to show it on the website.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t.tryAgain);
+    } finally {
+      setPhotoBusy(false);
     }
   }
 
@@ -481,11 +522,118 @@ export default function AdminSettingsPage() {
                     <Input label="Email address" type="email" value={general.email} onChange={(e) => setGeneral({ ...general, email: e.target.value })} />
                     <Input label="Logo image link (optional)" value={general.logo_url} onChange={(e) => setGeneral({ ...general, logo_url: e.target.value })} helperText="A link starting with http:// or https://." />
                   </div>
-                  <Field label="Facilities (one per line)" hint="Shown as chips on the public website.">
-                    <textarea rows={6} className={inputCls} value={general.facilities} onChange={(e) => setGeneral({ ...general, facilities: e.target.value })} />
+                  <Field label="Facilities" hint="Shown as chips on the public website.">
+                    <div className="grid gap-2.5">
+                      {facilityList.length > 0 ? (
+                        <ul className="flex flex-wrap gap-1.5" aria-label="Facilities">
+                          {facilityList.map((f) => (
+                            <li
+                              key={f}
+                              className="inline-flex items-center gap-1 rounded-full bg-active py-1 pe-1.5 ps-3 text-[13px] font-semibold text-brand"
+                            >
+                              {f}
+                              <button
+                                type="button"
+                                aria-label={`Remove ${f}`}
+                                onClick={() =>
+                                  setGeneral({ ...general, facilities: lines(facilityList.filter((x) => x !== f)) })
+                                }
+                                className="inline-flex h-5 w-5 items-center justify-center rounded-full text-brand/70 transition hover:bg-white hover:text-brand"
+                              >
+                                <X className="h-3.5 w-3.5" aria-hidden />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-sm text-muted">No facilities yet — add WiFi, Mess, Parking…</p>
+                      )}
+                      <div className="flex gap-2">
+                        <input
+                          className={inputCls}
+                          value={newFacility}
+                          onChange={(e) => setNewFacility(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              addFacility();
+                            }
+                          }}
+                          placeholder="Add a facility, e.g. WiFi"
+                          aria-label="New facility"
+                        />
+                        <Button type="button" variant="secondary" icon={Plus} onClick={addFacility}>
+                          Add
+                        </Button>
+                      </div>
+                    </div>
                   </Field>
-                  <Field label="Hostel photo links (one per line, optional)" hint="Shown as a gallery on the public website.">
-                    <textarea rows={3} className={inputCls} value={general.image_urls} onChange={(e) => setGeneral({ ...general, image_urls: e.target.value })} />
+                  <Field label="Hostel photos (optional)" hint="Shown as a gallery on the public website. JPG/PNG/WebP, max 1MB each.">
+                    <div className="grid gap-2.5">
+                      {photoList.length > 0 ? (
+                        <ul className="flex flex-wrap gap-2" aria-label="Hostel photos">
+                          {photoList.map((url) => (
+                            <li key={url} className="group relative">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={url}
+                                alt="Hostel"
+                                className="h-20 w-28 rounded-card border border-line object-cover"
+                              />
+                              <button
+                                type="button"
+                                aria-label="Remove photo"
+                                onClick={() =>
+                                  setGeneral({ ...general, image_urls: lines(photoList.filter((x) => x !== url)) })
+                                }
+                                className="absolute -end-1.5 -top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-white text-danger shadow-card ring-1 ring-line transition hover:bg-red-50"
+                              >
+                                <X className="h-3.5 w-3.5" aria-hidden />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-btn bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-800 sm:h-10">
+                          <ImagePlus className="h-4 w-4" aria-hidden />
+                          {photoBusy ? "Uploading…" : "Upload photo"}
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            className="sr-only"
+                            disabled={photoBusy}
+                            onChange={(e) => {
+                              void uploadPhoto(e.target.files?.[0]);
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                        <span className="text-xs text-muted">or paste a photo link:</span>
+                      </div>
+                      <div className="flex gap-2">
+                        <input
+                          className={inputCls}
+                          value={photoUrl}
+                          onChange={(e) => setPhotoUrl(e.target.value)}
+                          placeholder="https://…"
+                          aria-label="Photo link"
+                        />
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          icon={Plus}
+                          onClick={() => {
+                            const url = photoUrl.trim();
+                            if (!url) return;
+                            setGeneral({ ...general, image_urls: lines([...photoList, url]) });
+                            setPhotoUrl("");
+                          }}
+                        >
+                          Add
+                        </Button>
+                      </div>
+                    </div>
                   </Field>
                 </div>
                 <div className="mt-5">
@@ -565,7 +713,9 @@ export default function AdminSettingsPage() {
                         </span>
                       </div>
                       <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                        <Input label="Account title" value={str(a.account_title)} onChange={(e) => setAccountField(a.method, "account_title", e.target.value)} />
+                        {a.method !== "Cash" ? (
+                          <Input label="Account title" value={str(a.account_title)} onChange={(e) => setAccountField(a.method, "account_title", e.target.value)} />
+                        ) : null}
                         {a.method === "Bank" ? (
                           <Input label="Bank name" value={str(a.provider_name)} onChange={(e) => setAccountField(a.method, "provider_name", e.target.value)} />
                         ) : a.method === "Cash" ? (

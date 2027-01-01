@@ -12,7 +12,7 @@ import AuthShell, { AuthButton, AuthError, AuthFieldError, AuthSuccess, authInpu
 import { normalizePhone } from "@/lib/phone";
 import { normalizeEmail } from "@/lib/email";
 
-const IDENTIFIER_MESSAGE = "Enter a valid mobile number or email, e.g. 03001234567 or you@example.com";
+const IDENTIFIER_MESSAGE = "Enter a valid email or phone number, e.g. you@example.com or 03001234567";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -49,7 +49,7 @@ export default function LoginPage() {
       router.push(session.role === "admin" ? "/admin/dashboard" : "/resident/home");
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        setError("Invalid mobile number/email or password. If you applied as a resident, your login starts after the hostel admin approves you.");
+        setError("Invalid email/phone number or password. If you applied as a resident, your login starts after the hostel admin approves you.");
       } else if (err instanceof ApiError && err.fieldErrors.length) {
         const mapped: Record<string, string> = {};
         for (const fe of err.fieldErrors) mapped[fe.field === "phone" ? "identifier" : fe.field] = fe.message;
@@ -64,16 +64,17 @@ export default function LoginPage() {
   return (
     <AuthShell
       title="Welcome back"
-      subtitle="Login with your mobile number or email. Hostel owners and residents use the same login."
+      subtitle="Login with whichever you prefer — email or mobile number. Hostel owners and residents use the same login."
       footer={<>New hostel owner? <Link href="/signup" className="font-semibold text-[#087F5B] hover:underline">Start free trial</Link></>}
     >
       <AuthError message={error} />
       <AuthSuccess message={notice} />
       <form onSubmit={submit} className="mt-6 grid gap-4" noValidate>
         <div>
-          <label className={authLabelCls} htmlFor="identifier">Mobile number or email</label>
+          <label className={authLabelCls} htmlFor="identifier">Email or phone number</label>
           <input id="identifier" className={fieldErrors.identifier ? authInputErrorCls : authInputCls} aria-invalid={!!fieldErrors.identifier} autoComplete="username"
-            placeholder="03001234567 or you@example.com" value={identifier} onChange={(e) => { setIdentifier(e.target.value); setFieldErrors((p) => ({ ...p, identifier: "" })); }} />
+            placeholder="Email or phone number" value={identifier} onChange={(e) => { setIdentifier(e.target.value); setFieldErrors((p) => ({ ...p, identifier: "" })); }} />
+          <p className="mt-1.5 text-[13px] text-[#526560]">Login with whichever you prefer — email or mobile number.</p>
           <AuthFieldError message={fieldErrors.identifier} />
         </div>
         <div>

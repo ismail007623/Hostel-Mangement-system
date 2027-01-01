@@ -1,10 +1,10 @@
 "use client";
 
 import type { KeyboardEvent } from "react";
-import { BedSingle, DoorOpen, Eye, Pencil, Trash2 } from "lucide-react";
+import { BedSingle, DoorOpen, Eye, Pencil, Slash, Trash2 } from "lucide-react";
 import { formatRs } from "@/lib/api";
 import { Card, IconButton, StatusBadge } from "@/components/ui";
-import { FACILITY_LABELS, occupancy, occupancyPct, type RoomCard } from "./types";
+import { FACILITY_LABELS, occupancy, type RoomCard } from "./types";
 
 export function RoomCardItem({
   room,
@@ -20,7 +20,6 @@ export function RoomCardItem({
   onOpenResident: (id: number) => void;
 }) {
   const occ = occupancy(room);
-  const pct = occupancyPct(room);
   const statuses =
     room.seat_statuses.length > 0
       ? room.seat_statuses
@@ -119,36 +118,29 @@ export function RoomCardItem({
         </div>
 
         <div className="mt-2.5">
-          <div className="flex items-center justify-between text-xs text-muted">
-            <StatusBadge status={occ.status} label={occ.label} />
-            <span className="font-semibold tabular-nums text-ink">{pct}%</span>
-          </div>
-          <div
-            className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line"
-            role="progressbar"
-            aria-valuenow={pct}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label="Occupancy"
-          >
-            <div className="h-full rounded-full bg-brand transition-[width] duration-300" style={{ width: `${pct}%` }} />
-          </div>
+          <StatusBadge status={occ.status} label={occ.label} />
         </div>
 
-        {room.has_ac || room.has_cooler || room.has_geyser ? (
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {(["ac", "cooler", "geyser"] as const).map((f) =>
-              room[`has_${f}`] ? (
-                <span
-                  key={f}
-                  className="rounded-md bg-active px-1.5 py-0.5 text-[11px] font-semibold text-brand"
-                >
-                  {FACILITY_LABELS[f]}
-                </span>
-              ) : null
-            )}
-          </div>
-        ) : null}
+        <div className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Room facilities">
+          {(["ac", "cooler", "geyser"] as const).map((f) =>
+            room[`has_${f}`] ? (
+              <span
+                key={f}
+                className="rounded-md bg-active px-1.5 py-0.5 text-[11px] font-semibold text-brand"
+              >
+                {FACILITY_LABELS[f]}
+              </span>
+            ) : (
+              <span
+                key={f}
+                className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-muted"
+              >
+                <Slash className="h-3 w-3" aria-hidden />
+                No {FACILITY_LABELS[f]}
+              </span>
+            )
+          )}
+        </div>
 
         <ul className="mt-3 grid gap-1 border-t border-line pt-2.5">
           {room.residents.length === 0 ? (

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import Icon from "@/components/landing/Icon";
+import { ArrowLeft } from "lucide-react";
 
 /** Shared shell for login / signup / book-demo — matches landing design. */
 export default function AuthShell({
@@ -19,12 +19,26 @@ export default function AuthShell({
   return (
     <div className="flex min-h-screen flex-col bg-[#F6F8F7]">
       <header className="border-b border-[#DCE7E2] bg-white">
-        <div className="mx-auto flex h-[72px] max-w-[1200px] items-center px-5">
-          <Link href="/" className="flex items-center gap-2.5" aria-label="Hostel Munshi home">
-            <Icon name="hostel-logo" size={40} label="Hostel Munshi logo" />
-            <span className="font-[family-name:'Plus_Jakarta_Sans',Inter,sans-serif] text-[20px] font-extrabold tracking-[-0.03em] text-[#10231F]">
-              Hostel <span className="text-[#087F5B]">Munshi</span>
-            </span>
+        <div className="mx-auto flex h-[72px] max-w-[1200px] items-center justify-between gap-3 px-5">
+          <Link
+            href="/"
+            className="flex min-w-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B] focus-visible:ring-offset-2"
+            aria-label="Hostel Munshi home"
+          >
+            {/* Same logo asset as the landing navbar/footer. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/icons/hostel-munshi-logo.png"
+              alt="Hostel Munshi"
+              className="h-11 w-auto max-w-[220px] object-contain object-left sm:h-12"
+            />
+          </Link>
+          <Link
+            href="/"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-btn px-3 py-2 text-sm font-semibold text-[#526560] transition hover:bg-[#E8F5EE] hover:text-[#0B5C3F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B]"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+            Back to home
           </Link>
         </div>
       </header>

@@ -86,20 +86,33 @@ export function InviteResidentModal({
 
         {link ? (
           <div className="grid gap-3">
-            <div className="flex items-start gap-2 rounded-card border border-line bg-page px-3 py-2.5">
-              <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden />
-              <p className="min-w-0 break-all text-sm font-medium text-ink">{fullLink}</p>
-            </div>
-            {createdAt || expiresAt ? (
-              <p className="text-xs text-muted">
-                Created {formatDate(createdAt)}
-                {expiresAt ? ` · expires ${formatDate(expiresAt)}` : ""}
+            <div className="flex items-stretch overflow-hidden rounded-card border border-line bg-page focus-within:border-brand/50">
+              <span className="flex shrink-0 items-center ps-3 text-brand">
+                <Link2 className="h-4 w-4" aria-hidden />
+              </span>
+              <p
+                className="min-w-0 flex-1 truncate px-2 py-2.5 text-sm font-medium text-ink"
+                title={fullLink}
+              >
+                {fullLink}
               </p>
-            ) : null}
+              <button
+                type="button"
+                onClick={onCopy}
+                className="inline-flex shrink-0 items-center gap-1.5 border-s border-line bg-white px-3 text-sm font-semibold text-brand transition hover:bg-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                {copied ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <p className="text-xs text-muted">
+              {createdAt ? <>Created {formatDate(createdAt)}</> : null}
+              {createdAt && expiresAt ? " · " : null}
+              {expiresAt ? (
+                <span className="font-semibold text-ink">Expires {formatDate(expiresAt)}</span>
+              ) : null}
+            </p>
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" icon={copied ? Check : Copy} onClick={onCopy}>
-                {copied ? "Copied" : "Copy link"}
-              </Button>
               <a
                 href={waShareHref}
                 target="_blank"

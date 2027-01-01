@@ -1108,10 +1108,8 @@ export function MetricCard({
     <Card
       className={`relative flex h-full flex-col ${
         stackedCompact ? "min-h-0 p-3 sm:p-3.5" : inlineCompact ? "min-h-0 p-3 sm:p-3.5" : "p-4"
-      } ${
-        clickable
-          ? "group transition-all duration-150 hover:-translate-y-0.5 hover:border-brand/50 hover:bg-active/50 hover:shadow-[0_14px_30px_-14px_rgba(16,61,48,0.35)] motion-reduce:transform-none motion-reduce:transition-none"
-          : ""
+      } group transition-all duration-150 hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-[0_14px_30px_-14px_rgba(16,61,48,0.35)] motion-reduce:transform-none motion-reduce:transition-none ${
+        clickable ? "hover:bg-active/50" : ""
       }`}
     >
       {href ? (
@@ -1195,12 +1193,12 @@ export function MetricCard({
 
 export function TableContainer({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`overflow-x-auto rounded-card border border-line bg-white shadow-card ${className}`}>{children}</div>
+    <div className={`overflow-x-auto rounded-card border border-line bg-white shadow-card md:overflow-x-visible ${className}`}>{children}</div>
   );
 }
 
 export function Table({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <table className={`w-full min-w-[560px] border-collapse text-left text-sm ${className}`}>{children}</table>;
+  return <table className={`w-full border-collapse text-left text-sm [&_td]:break-words [&_th]:break-words ${className}`}>{children}</table>;
 }
 
 export function TableHead({ children }: { children: ReactNode }) {
